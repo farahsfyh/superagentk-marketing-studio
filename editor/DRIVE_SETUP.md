@@ -15,7 +15,7 @@ apply.
 
 The editing workflow is now:
 
-1. Open the studio and enter its password.
+1. Open the studio.
 2. Click **Connect Google Drive** and sign in to the account that owns the footage.
 3. Allow Google's requested access, then return to the original editor tab.
 4. Paste the Google Drive folder link and click **Use this folder**.
@@ -24,10 +24,9 @@ The app validates the folder and checks that the account can save files there.
 Users do not copy access tokens or refresh tokens into Streamlit.
 Use **Change Drive folder** in the sidebar to select another folder.
 
-Credentials and the chosen folder stay in server memory for this private
-workspace. They survive a browser reload after the studio password is entered
-again. A Streamlit server restart or redeploy clears this connection and requires
-another Google sign-in. Footage, edit plans and renders remain in Drive.
+Credentials and the chosen folder stay in the current Streamlit session.
+Each browser session authorizes its own Google connection. A browser reload,
+server restart or redeploy can require another Google sign-in. Footage, edit plans and renders remain in Drive.
 The app never writes OAuth credentials to Streamlit's local disk.
 
 ## One-time owner setup
@@ -41,10 +40,9 @@ Google requires an OAuth application before a custom app can request Drive acces
    `https://superagentk-marketing-studio.streamlit.app/`.
    Use that same value in GOOGLE_OAUTH_REDIRECT_URI.
 3. Add the following server-side Streamlit Secrets. Replace the example values
-   with the Web application's client settings and a strong studio password.
+   with the Web application's client settings.
 
 ```toml
-EDITOR_ACCESS_PASSWORD = "replace-with-a-strong-unique-password-at-least-16-characters"
 GOOGLE_OAUTH_CLIENT_ID = "your-web-application-client-id"
 GOOGLE_OAUTH_CLIENT_SECRET = "your-web-application-client-secret"
 GOOGLE_OAUTH_REDIRECT_URI = "https://superagentk-marketing-studio.streamlit.app/"
@@ -57,8 +55,8 @@ The legacy GOOGLE_DRIVE_OAUTH and GOOGLE_DRIVE_FOLDER_ID configuration still wor
 
 OAuth uses random single-use state, PKCE, a ten-minute sign-in timeout and
 server-only token exchange. The Google callback tab does not acquire the studio
-session or its credentials. The original password-authenticated editor tab
-receives the result from the server. The app requests offline Drive access so
+session or its credentials. Only the original browser session
+receives its sign-in result from the server. The app requests offline Drive access so
 it can refresh short-lived access tokens during the active server session.
 
 Official references:
@@ -119,7 +117,7 @@ docker build -f editor/Dockerfile.drive -t superagentk-editor-drive .
 
 ## Editing workflow
 
-- Sign in with the studio password.
+- Connect your Google account.
 - Under **Footage and style files**, upload footage, a PNG logo, and a licensed
   font. Or register a file already directly inside the configured Drive folder
   using its Drive link. Register every source before using it in a plan.
@@ -159,3 +157,14 @@ processing.
 Render minutes are wall-clock processing time. Estimated USD is zero in this
 local-worker pilot. Interrupted records show their status and need reconciliation
 if exact time/cost accounting is required. Transcription and text-model usage tracking remains a later PRD milestone.
+
+## Access without a studio password
+
+The owner removed the extra studio password. EDITOR_ACCESS_PASSWORD is ignored
+and can be removed from Streamlit Secrets. Interactive Google connections are
+scoped to each browser session, including the OAuth handoff. The app does not
+reuse another session's Google credentials.
+
+A legacy GOOGLE_DRIVE_OAUTH table configures a shared server connection. With
+that legacy configuration, anyone allowed to open the Streamlit app can use the
+configured shared workspace. Remove that table to use individual Google sign-in.

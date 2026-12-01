@@ -1,4 +1,4 @@
-"""Streamlit entrypoint for the real-footage Video Editor."""
+"""Streamlit entrypoint for the Google-connected Video Editor."""
 import os
 import sys
 from decimal import Decimal, InvalidOperation

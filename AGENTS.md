@@ -148,3 +148,7 @@ The Drive connection UI now uses Web OAuth with server-memory credentials.
 See editor/DRIVE_SETUP.md for the owner's OAuth client settings and callback.
 Never expose refresh tokens in the browser or persist them on Streamlit disk.
 The worker must use the same OAuth client as the editor for app-private metadata.
+
+The owner removed EDITOR_ACCESS_PASSWORD. Interactive Google OAuth credentials
+are browser-session scoped; do not share them across unauthenticated sessions.
+Legacy server-configured Drive credentials still provide a shared workspace.

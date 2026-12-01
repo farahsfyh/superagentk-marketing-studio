@@ -16,7 +16,7 @@ LIFETIME_SECONDS = 600
 def oauth_owner(config):
     parts = (config.get("EDITOR_WORKSPACE_ID", "farah-editor"),
              config.get("GOOGLE_OAUTH_CLIENT_ID", ""), config.get("GOOGLE_OAUTH_CLIENT_SECRET", ""),
-             config["EDITOR_ACCESS_PASSWORD"])
+             config["EDITOR_SESSION_ID"])
     return hashlib.sha256("\x00".join(parts).encode()).hexdigest()
 
 
@@ -38,7 +38,6 @@ def web_client(config):
 class OAuthBroker:
     def __init__(self, clock=time.monotonic):
         self.pending = {}
-        self.connections = {}
         self.clock = clock
         self.lock = threading.RLock()
 
@@ -93,7 +92,6 @@ class OAuthBroker:
                 return None
             credentials = copy.deepcopy(value["credentials"])
             self.pending.pop(state)
-            self.connections[oauth_owner(config)] = {"credentials": copy.deepcopy(credentials), "folder": None}
             return credentials
 
     def cancel(self, state, config):
@@ -101,11 +99,3 @@ class OAuthBroker:
             value = self.pending.get(state)
             if value and hmac.compare_digest(value["owner"], oauth_owner(config)):
                 self.pending.pop(state)
-
-    def connection(self, config):
-        with self.lock:
-            return copy.deepcopy(self.connections.get(oauth_owner(config)))
-
-    def remember_folder(self, config, credentials, folder):
-        with self.lock:
-            self.connections[oauth_owner(config)] = {"credentials": copy.deepcopy(credentials), "folder": folder}

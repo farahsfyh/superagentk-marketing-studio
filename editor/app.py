@@ -1,9 +1,8 @@
 """Private Streamlit upload and manual review surface for the Video Editor."""
 import copy
-import hashlib
-import hmac
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from editor.plan import FORMATS, PlanError
 from editor.service import EditorSession
 from editor.oauth import OAuthBroker
 
-REQUIRED = ("GOOGLE_DRIVE_FOLDER_ID", "GOOGLE_DRIVE_OAUTH", "EDITOR_WORKSPACE_ID", "EDITOR_ACCESS_PASSWORD")
+REQUIRED = ("GOOGLE_DRIVE_FOLDER_ID", "GOOGLE_DRIVE_OAUTH", "EDITOR_WORKSPACE_ID")
 OWNER_SETTINGS = ("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REDIRECT_URI")
 TEMPLATES = {
     "Interview / testimonial reel": "interview_reel",
@@ -49,24 +48,6 @@ def settings():
     return config
 
 
-def unlock(password):
-    if len(password) < 16:
-        st.error("Set EDITOR_ACCESS_PASSWORD to a unique password of at least 16 characters.")
-        return False
-    expected = hashlib.sha256(password.encode()).digest()
-    if hmac.compare_digest(st.session_state.get("editor_authenticated", b""), expected):
-        return True
-    st.title("Video Editor")
-    with st.form("editor_sign_in", clear_on_submit=True):
-        supplied = st.text_input("Studio password", type="password")
-        if st.form_submit_button("Open workspace", type="primary"):
-            if hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), expected):
-                st.session_state.editor_authenticated = expected
-                st.rerun()
-            st.error("The password did not match.")
-    return False
-
-
 @st.cache_resource(show_spinner=False)
 def oauth_broker():
     return OAuthBroker()
@@ -76,8 +57,6 @@ def setup(config):
     st.title("Set up Video Editor")
     st.write("Connect Google Drive, then paste the folder link you want to use.")
     st.button("Connect Google Drive", disabled=True)
-    if not config.get("EDITOR_ACCESS_PASSWORD"):
-        st.info("The app owner needs to set the studio password in Streamlit Secrets.")
     if not config.get("GOOGLE_DRIVE_OAUTH") and not all(config.get(key) for key in OWNER_SETTINGS):
         st.info("The app owner needs to configure Google's sign-in client once.")
     st.markdown("[Owner setup instructions](https://github.com/farahsfyh/superagentk-marketing-studio/blob/main/editor/DRIVE_SETUP.md)")
@@ -126,8 +105,7 @@ def wait_for_google(config):
 
 
 def connect_drive(config):
-    connected = oauth_broker().connection(config) or {}
-    credentials = st.session_state.get("editor_drive_credentials") or config.get("GOOGLE_DRIVE_OAUTH") or connected.get("credentials")
+    credentials = st.session_state.get("editor_drive_credentials") or config.get("GOOGLE_DRIVE_OAUTH")
     if not credentials:
         st.title("Connect Google Drive")
         st.write("Sign in with the Google account that owns your footage folder.")
@@ -151,7 +129,7 @@ def connect_drive(config):
         return None
     folder = st.session_state.get("editor_drive_folder")
     if not folder and not st.session_state.get("editor_ignore_default_folder"):
-        folder = config.get("GOOGLE_DRIVE_FOLDER_ID") or connected.get("folder")
+        folder = config.get("GOOGLE_DRIVE_FOLDER_ID")
     active = {**config, "GOOGLE_DRIVE_OAUTH": credentials, "GOOGLE_DRIVE_FOLDER_ID": folder}
     if folder:
         return active
@@ -169,7 +147,6 @@ def connect_drive(config):
                 st.error("The folder could not be opened. Check the link and your Google permissions.")
             else:
                 st.session_state.editor_drive_folder = link.strip()
-                oauth_broker().remember_folder(config, credentials, link.strip())
                 st.rerun()
     return None
 
@@ -367,13 +344,14 @@ def library(session):
 def main():
     st.set_page_config(page_title="SuperAgentK Video Editor", page_icon="🎬", layout="wide")
     config = settings()
+    if "editor_session_id" not in st.session_state:
+        st.session_state.editor_session_id = secrets.token_urlsafe(32)
+    config["EDITOR_SESSION_ID"] = st.session_state.editor_session_id
     if oauth_callback():
         return
     legacy = bool(config.get("GOOGLE_DRIVE_OAUTH"))
-    if not config.get("EDITOR_ACCESS_PASSWORD") or not legacy and not all(config.get(key) for key in OWNER_SETTINGS):
+    if not legacy and not all(config.get(key) for key in OWNER_SETTINGS):
         setup(config)
-        return
-    if not unlock(str(config["EDITOR_ACCESS_PASSWORD"])):
         return
     config = connect_drive(config)
     if config is None:
@@ -393,7 +371,7 @@ def main():
                 st.session_state.editor_drive_credentials = config["GOOGLE_DRIVE_OAUTH"]
                 st.session_state["editor_ignore_default_folder"] = True
                 st.rerun()
-            if st.button("Sign out"):
+            if st.button("Disconnect this session"):
                 st.session_state.clear()
                 st.rerun()
         if selected == "Footage and style files":
