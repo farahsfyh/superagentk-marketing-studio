@@ -11,57 +11,78 @@ queue. The worker can run on the owner's computer. It must remain running to pic
 up queued previews. The existing engine and PRD reference/quality gates still
 apply.
 
-## Authorize the app to use Drive
+## Connect Drive from the app
 
-The Streamlit app needs its own server authorization to the account that owns the
-folder. Its credentials are not supplied by the Drive connector used in this chat.
+The editing workflow is now:
 
-1. In Google Cloud, enable the Google Drive API. Configure an OAuth consent screen
-   and create an OAuth client with type **Desktop app**. Download its JSON to a
-   secure location outside the Git checkout.
-2. Install `editor/drive-requirements.txt` locally. From the repository root, run
-   the setup helper and sign in to the account that owns the editor folder.
+1. Open the studio and enter its password.
+2. Click **Connect Google Drive** and sign in to the account that owns the footage.
+3. Allow Google's requested access, then return to the original editor tab.
+4. Paste the Google Drive folder link and click **Use this folder**.
+
+The app validates the folder and checks that the account can save files there.
+Users do not copy access tokens or refresh tokens into Streamlit.
+Use **Change Drive folder** in the sidebar to select another folder.
+
+Credentials and the chosen folder stay in server memory for this private
+workspace. They survive a browser reload after the studio password is entered
+again. A Streamlit server restart or redeploy clears this connection and requires
+another Google sign-in. Footage, edit plans and renders remain in Drive.
+The app never writes OAuth credentials to Streamlit's local disk.
+
+## One-time owner setup
+
+Google requires an OAuth application before a custom app can request Drive access.
+
+1. In Google Cloud, enable the Google Drive API and configure the consent screen.
+   Create an OAuth client with type **Web application**.
+2. Register the hosted app's exact callback as an **Authorized redirect URI**.
+   For the current deployment it is:
+   `https://superagentk-marketing-studio.streamlit.app/`.
+   Use that same value in GOOGLE_OAUTH_REDIRECT_URI.
+3. Add the following server-side Streamlit Secrets. Replace the example values
+   with the Web application's client settings and a strong studio password.
+
+```toml
+EDITOR_ACCESS_PASSWORD = "replace-with-a-strong-unique-password-at-least-16-characters"
+GOOGLE_OAUTH_CLIENT_ID = "your-web-application-client-id"
+GOOGLE_OAUTH_CLIENT_SECRET = "your-web-application-client-secret"
+GOOGLE_OAUTH_REDIRECT_URI = "https://superagentk-marketing-studio.streamlit.app/"
+```
+
+The workspace defaults to `farah-editor`; optionally set EDITOR_WORKSPACE_ID
+to keep another existing workspace identifier. A folder ID and manually copied
+GOOGLE_DRIVE_OAUTH token table are unnecessary for the new sign-in flow.
+The legacy GOOGLE_DRIVE_OAUTH and GOOGLE_DRIVE_FOLDER_ID configuration still works.
+
+OAuth uses random single-use state, PKCE, a ten-minute sign-in timeout and
+server-only token exchange. The Google callback tab does not acquire the studio
+session or its credentials. The original password-authenticated editor tab
+receives the result from the server. The app requests offline Drive access so
+it can refresh short-lived access tokens during the active server session.
+
+Official references:
+[Google web-server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
+and [Drive authorization](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+
+## Authorize the worker computer
+
+The worker still needs Drive authorization of its own. Use the **same Web OAuth
+client** so app-private Drive metadata is visible to both the studio and worker.
+
+1. Add `http://localhost:8766/` as another Authorized redirect URI on that
+   same Web OAuth client, and download its client JSON to the worker computer.
+2. Run this helper from the repository root and sign in to the same Google
+   account. The helper opens Google's sign-in page and saves the resulting
+   authorization file automatically. No tokens are printed or copied manually.
 
 ```sh
 python -m pip install -r editor/drive-requirements.txt
-python -m editor.authorize_drive --client /secure/desktop-client.json --output /secure/editor.credentials.json
+python -m editor.authorize_drive --client /secure/web-client.json --output /secure/editor.credentials.json
 ```
 
-The helper opens Google's consent page in your browser and writes the result to
-the requested file. It never prints tokens. Keep that file outside Git.
-
-Official references:
-[Drive upload authorization](https://developers.google.com/workspace/drive/api/guides/manage-uploads)
-and [OAuth for installed apps](https://developers.google.com/identity/protocols/oauth2/native-app).
-
-## Configure Streamlit
-
-The owner requested deployment of the Drive pilot. The editor is now the default
-entrypoint. Configure these **server-side Streamlit Secrets**. Keep other Secrets entries needed
-by the current deployment. Replace the values using the saved authorization file.
-
-```toml
-EDITOR_UI_ENABLED = true
-EDITOR_WORKSPACE_ID = "farah-editor"
-EDITOR_ACCESS_PASSWORD = "replace-with-a-strong-unique-password-at-least-16-characters"
-GOOGLE_DRIVE_FOLDER_ID = "your-private-editor-folder-id"
-
-[GOOGLE_DRIVE_OAUTH]
-client_id = "from-the-authorization-file"
-client_secret = "from-the-authorization-file"
-refresh_token = "from-the-authorization-file"
-token_uri = "https://oauth2.googleapis.com/token"
-```
-
-Use the same Desktop OAuth client and authorization on the Streamlit server and
-worker. Drive application metadata is private to its OAuth application. All app
-operations enforce the configured folder and workspace. The pilot password gives
-access to that shared workspace; individual member roles are future work.
-The application creates no public permissions.
-
-The existing Streamlit entrypoint now opens the editor by default. Missing
-credentials show the setup screen. An explicit `EDITOR_UI_ENABLED = false`
-selects the legacy generator. The reference and quality gates remain pending.
+Keep the generated file outside Git. Existing worker files remain usable when
+they were authorized through the same OAuth client as the studio.
 
 ## Start the worker
 

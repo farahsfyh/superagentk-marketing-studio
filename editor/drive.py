@@ -43,8 +43,10 @@ class DriveStore:
             raise PlanError("Google Drive could not complete the request. Check folder access and authorization.") from None
 
     def check(self):
-        data = self.execute(self.api.files().get(fileId=self.folder, fields="id,name,mimeType", supportsAllDrives=True))
+        data = self.execute(self.api.files().get(fileId=self.folder, fields="id,name,mimeType,capabilities(canAddChildren)", supportsAllDrives=True))
         require(data["mimeType"] == "application/vnd.google-apps.folder", "Choose a Google Drive folder.")
+        require(data.get("capabilities", {}).get("canAddChildren") is True,
+                "Choose a folder where this Google account can save files.")
         return data["name"]
 
     def metadata(self, reference):
