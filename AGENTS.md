@@ -5,9 +5,9 @@ Instructions for coding agents (Codex, Claude Code) working in this repo. Read t
 ## What this app is
 
 The target product is the real-footage Video Editor described in the November 19
-PRD. The owner chose to replace the generator. The current deployed Streamlit
-entrypoint still serves the generator during the engine milestone. The editor
-must pass its reference-reel gate before the replacement UI is deployed.
+PRD. The owner chose to replace the generator. The deployed Streamlit entrypoint
+now opens the private Drive-backed preview editor. The reference-reel and
+remaining quality gates must pass before approved master exports are released.
 See `editor/README.md` for the engine scope, open checks and operator setup.
 
 The following generator rules apply while its code remains in the repository.
@@ -143,3 +143,8 @@ editor/DRIVE_SETUP.md for the pilot backend and its single-worker constraint.
 Drive stores assets, plan/job JSON records, and outputs. The draft Streamlit UI
 is enabled by EDITOR_UI_ENABLED after its reference/quality gate is accepted.
 The app must never run FFmpeg on Community Cloud or write editor data to its disk.
+
+The Drive connection UI now uses Web OAuth with server-memory credentials.
+See editor/DRIVE_SETUP.md for the owner's OAuth client settings and callback.
+Never expose refresh tokens in the browser or persist them on Streamlit disk.
+The worker must use the same OAuth client as the editor for app-private metadata.

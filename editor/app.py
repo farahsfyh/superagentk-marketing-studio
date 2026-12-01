@@ -15,8 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from editor.forms import build_plan
 from editor.plan import FORMATS, PlanError
 from editor.service import EditorSession
+from editor.oauth import OAuthBroker
 
 REQUIRED = ("GOOGLE_DRIVE_FOLDER_ID", "GOOGLE_DRIVE_OAUTH", "EDITOR_WORKSPACE_ID", "EDITOR_ACCESS_PASSWORD")
+OWNER_SETTINGS = ("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REDIRECT_URI")
 TEMPLATES = {
     "Interview / testimonial reel": "interview_reel",
     "Session + interview reel": "session_interview",
@@ -40,7 +42,8 @@ def settings():
             return st.secrets.get(key, "")
         except StreamlitSecretNotFoundError:
             return ""
-    config = {key: value(key) for key in REQUIRED}
+    config = {key: value(key) for key in (*REQUIRED, *OWNER_SETTINGS)}
+    config["EDITOR_WORKSPACE_ID"] = config["EDITOR_WORKSPACE_ID"] or "farah-editor"
     if not config["GOOGLE_DRIVE_OAUTH"] and os.environ.get("GOOGLE_DRIVE_OAUTH_JSON"):
         config["GOOGLE_DRIVE_OAUTH"] = json.loads(os.environ["GOOGLE_DRIVE_OAUTH_JSON"])
     return config
@@ -64,13 +67,111 @@ def unlock(password):
     return False
 
 
+@st.cache_resource(show_spinner=False)
+def oauth_broker():
+    return OAuthBroker()
+
+
 def setup(config):
     st.title("Set up Video Editor")
-    st.write("Connect a private Google Drive folder and the render worker to start editing real footage.")
-    missing = [key for key in REQUIRED if not config[key]]
-    st.info("Missing Streamlit Secrets · " + ", ".join(missing))
-    st.markdown("[Worker and storage setup](https://github.com/farahsfyh/superagentk-marketing-studio/blob/main/editor/README.md)")
-    st.caption("Footage, edit plans, job status, and outputs are saved in Drive. Run one render worker on your computer to process previews.")
+    st.write("Connect Google Drive, then paste the folder link you want to use.")
+    st.button("Connect Google Drive", disabled=True)
+    if not config.get("EDITOR_ACCESS_PASSWORD"):
+        st.info("The app owner needs to set the studio password in Streamlit Secrets.")
+    if not config.get("GOOGLE_DRIVE_OAUTH") and not all(config.get(key) for key in OWNER_SETTINGS):
+        st.info("The app owner needs to configure Google's sign-in client once.")
+    st.markdown("[Owner setup instructions](https://github.com/farahsfyh/superagentk-marketing-studio/blob/main/editor/DRIVE_SETUP.md)")
+
+
+def oauth_callback():
+    if not any(key in st.query_params for key in ("code", "state", "error")):
+        return False
+    st.title("Connect Google Drive")
+    try:
+        states = st.query_params.get_all("state")
+        codes = st.query_params.get_all("code")
+        if len(states) != 1 or len(codes) > 1:
+            raise PlanError("The Google connection response was invalid. Start again in the editor.")
+        oauth_broker().complete(states[0], code=codes[0] if codes else None, denied="error" in st.query_params)
+    except PlanError as error:
+        st.error(str(error))
+    else:
+        st.success("Google Drive is connected. Return to your original Video Editor tab to choose the folder.")
+    finally:
+        for key in ("code", "state", "error", "error_description", "scope", "authuser", "prompt"):
+            if key in st.query_params:
+                del st.query_params[key]
+    st.caption("You can close this sign-in tab after returning to the editor.")
+    return True
+
+
+@st.fragment(run_every=2)
+def wait_for_google(config):
+    state = st.session_state.get("editor_oauth_pending")
+    if not state:
+        return
+    try:
+        credentials = oauth_broker().take(state, config)
+    except PlanError as error:
+        st.session_state.pop("editor_oauth_pending", None)
+        st.session_state.pop("editor_oauth_url", None)
+        st.warning(str(error))
+    else:
+        if credentials:
+            st.session_state.editor_drive_credentials = credentials
+            st.session_state.pop("editor_oauth_pending", None)
+            st.session_state.pop("editor_oauth_url", None)
+            st.rerun(scope="app")
+        st.caption("After allowing Google access, return to this tab. It will continue automatically.")
+
+
+def connect_drive(config):
+    connected = oauth_broker().connection(config) or {}
+    credentials = st.session_state.get("editor_drive_credentials") or config.get("GOOGLE_DRIVE_OAUTH") or connected.get("credentials")
+    if not credentials:
+        st.title("Connect Google Drive")
+        st.write("Sign in with the Google account that owns your footage folder.")
+        if not st.session_state.get("editor_oauth_pending"):
+            try:
+                state, url = oauth_broker().begin(config)
+            except PlanError as error:
+                st.error(str(error))
+                return None
+            st.session_state.editor_oauth_pending = state
+            st.session_state.editor_oauth_url = url
+        if st.session_state.get("editor_oauth_url"):
+            st.link_button("Connect Google Drive", st.session_state.editor_oauth_url, type="primary")
+            wait_for_google(config)
+        if st.button("Start sign-in again"):
+            state = st.session_state.pop("editor_oauth_pending", None)
+            if state:
+                oauth_broker().cancel(state, config)
+            st.session_state.pop("editor_oauth_url", None)
+            st.rerun()
+        return None
+    folder = st.session_state.get("editor_drive_folder")
+    if not folder and not st.session_state.get("editor_ignore_default_folder"):
+        folder = config.get("GOOGLE_DRIVE_FOLDER_ID") or connected.get("folder")
+    active = {**config, "GOOGLE_DRIVE_OAUTH": credentials, "GOOGLE_DRIVE_FOLDER_ID": folder}
+    if folder:
+        return active
+    st.title("Choose your Drive folder")
+    st.success("Google Drive connected")
+    with st.form("choose_drive_folder"):
+        link = st.text_input("Google Drive folder link", placeholder="https://drive.google.com/drive/folders/…")
+        if st.form_submit_button("Use this folder", type="primary"):
+            try:
+                active["GOOGLE_DRIVE_FOLDER_ID"] = link.strip()
+                EditorSession(active).check()
+            except PlanError as error:
+                st.error(str(error))
+            except Exception:
+                st.error("The folder could not be opened. Check the link and your Google permissions.")
+            else:
+                st.session_state.editor_drive_folder = link.strip()
+                oauth_broker().remember_folder(config, credentials, link.strip())
+                st.rerun()
+    return None
 
 
 def uploads(session):
@@ -266,10 +367,16 @@ def library(session):
 def main():
     st.set_page_config(page_title="SuperAgentK Video Editor", page_icon="🎬", layout="wide")
     config = settings()
-    if any(not config[key] for key in REQUIRED):
+    if oauth_callback():
+        return
+    legacy = bool(config.get("GOOGLE_DRIVE_OAUTH"))
+    if not config.get("EDITOR_ACCESS_PASSWORD") or not legacy and not all(config.get(key) for key in OWNER_SETTINGS):
         setup(config)
         return
     if not unlock(str(config["EDITOR_ACCESS_PASSWORD"])):
+        return
+    config = connect_drive(config)
+    if config is None:
         return
     try:
         session = EditorSession(config)
@@ -281,6 +388,11 @@ def main():
             st.caption(workspace_name)
             selected = st.radio("Workspace", ["Footage and style files", "Build the edit", "Library", "Usage"],
                                 key="editor_navigation", index=0)
+            if st.button("Change Drive folder"):
+                st.session_state.pop("editor_drive_folder", None)
+                st.session_state.editor_drive_credentials = config["GOOGLE_DRIVE_OAUTH"]
+                st.session_state["editor_ignore_default_folder"] = True
+                st.rerun()
             if st.button("Sign out"):
                 st.session_state.clear()
                 st.rerun()

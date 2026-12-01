@@ -7,13 +7,14 @@ from pathlib import Path
 def main():
     from google_auth_oauthlib.flow import InstalledAppFlow
     parser = argparse.ArgumentParser()
-    parser.add_argument("--client", type=Path, required=True, help="Downloaded Desktop OAuth client JSON")
+    parser.add_argument("--client", type=Path, required=True, help="Downloaded Google OAuth client JSON")
+    parser.add_argument("--port", type=int, default=8766, help="Registered localhost callback port")
     parser.add_argument("--output", type=Path, required=True, help="Save credentials outside the Git checkout")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Choose a new output path to preserve the existing credentials.")
     flow = InstalledAppFlow.from_client_secrets_file(str(args.client), scopes=["https://www.googleapis.com/auth/drive"])
-    credentials = flow.run_local_server(port=0, access_type="offline", prompt="consent")
+    credentials = flow.run_local_server(port=args.port, access_type="offline", prompt="consent")
     if not credentials.refresh_token:
         parser.error("Google did not supply offline authorization. Repeat setup with consent.")
     data = json.loads(credentials.to_json())
