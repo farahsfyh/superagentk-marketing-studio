@@ -1,4 +1,4 @@
-"""SuperAgentK Video Studio for private Streamlit hosting."""
+"""Streamlit entrypoint for the real-footage Video Editor."""
 import os
 import sys
 from decimal import Decimal, InvalidOperation
@@ -6,11 +6,6 @@ from pathlib import Path
 
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
-
-# Community Cloud launches this nested entrypoint from the repository root.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import studio
-import storyboard
 
 def editor_ui_enabled():
     value = os.environ.get("EDITOR_UI_ENABLED")
@@ -27,6 +22,11 @@ if editor_ui_enabled():
     from editor.app import main as editor_main
     editor_main()
     st.stop()
+
+# Load the legacy generator only when it is explicitly selected.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import studio
+import storyboard
 
 st.set_page_config(page_title="SuperAgentK Video Studio", page_icon="🎬", layout="wide")
 st.markdown("""
