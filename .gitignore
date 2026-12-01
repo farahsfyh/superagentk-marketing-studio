@@ -6,3 +6,4 @@ __pycache__/
 studio-data/
 *.credentials.json
 client_secret*.json
+.editor-local/
