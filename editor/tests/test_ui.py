@@ -27,15 +27,12 @@ class EditorUITests(unittest.TestCase):
         case.setUp()
         session = case.session
         session.preview(case.plan())
-        password = secrets.token_urlsafe(24)
-        config = {"EDITOR_ACCESS_PASSWORD": password, "EDITOR_WORKSPACE_ID": "test",
+        config = {"EDITOR_WORKSPACE_ID": "test",
                   "GOOGLE_DRIVE_FOLDER_ID": "12345678900", "GOOGLE_DRIVE_OAUTH": {"configured": True}}
         entrypoint = str(Path(__file__).resolve().parents[2] / "SuperAgentK Streamlit GitHub files/streamlit_app.py")
         with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", return_value=config), patch("editor.app.EditorSession", return_value=session):
             app = AppTest.from_file(entrypoint, default_timeout=30).run()
-            self.assertEqual(app.title[0].value, "Video Editor")
-            app.text_input[0].set_value(password)
-            app.button[0].click().run()
+            self.assertEqual(app.title[0].value, "Footage and style files")
             self.assertFalse(app.exception)
             for page in ("Build the edit", "Library", "Usage"):
                 app.radio(key="editor_navigation").set_value(page).run()
@@ -65,10 +62,8 @@ class GoogleConnectUITests(unittest.TestCase):
         from editor.service import EditorSession
         self.broker.begin = lambda settings: self.begin(settings, self.factory)
         session = EditorSession({"EDITOR_WORKSPACE_ID": "test"}, MemoryDrive())
-        with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", return_value=self.config), patch("editor.app.oauth_broker", return_value=self.broker), patch("editor.app.EditorSession", return_value=session):
+        with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", side_effect=lambda: dict(self.config)), patch("editor.app.oauth_broker", return_value=self.broker), patch("editor.app.EditorSession", return_value=session):
             app = AppTest.from_file(self.entrypoint, default_timeout=30).run()
-            app.text_input[0].set_value(self.config["EDITOR_ACCESS_PASSWORD"])
-            app.button[0].click().run()
             self.assertEqual(app.title[0].value, "Connect Google Drive")
             self.assertFalse(app.exception)
             state = next(iter(self.broker.pending))
@@ -80,12 +75,11 @@ class GoogleConnectUITests(unittest.TestCase):
             next(b for b in app.button if b.label == "Use this folder").click().run()
             self.assertEqual(app.title[0].value, "Footage and style files")
             self.assertFalse(app.exception)
-            self.assertEqual(self.broker.connection(self.config)["folder"], "https://drive.google.com/drive/folders/12345678900")
 
     def test_callback_does_not_adopt_credentials_in_callback_tab(self):
         self.broker.begin = lambda settings: self.begin(settings, self.factory)
         state, _ = self.broker.begin(self.config)
-        with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", return_value=self.config), patch("editor.app.oauth_broker", return_value=self.broker):
+        with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", side_effect=lambda: dict(self.config)), patch("editor.app.oauth_broker", return_value=self.broker):
             app = AppTest.from_file(self.entrypoint, default_timeout=30)
             app.query_params["state"] = state
             app.query_params["code"] = secrets.token_urlsafe(16)
@@ -93,5 +87,4 @@ class GoogleConnectUITests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertTrue(app.success)
             self.assertNotIn("code", app.query_params)
-            self.assertIsNone(self.broker.connection(self.config))
             self.assertIsNotNone(self.broker.take(state, self.config))

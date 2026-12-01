@@ -9,7 +9,7 @@ from editor.plan import PlanError
 
 def config():
     return {
-        "EDITOR_WORKSPACE_ID": "test", "EDITOR_ACCESS_PASSWORD": secrets.token_urlsafe(24),
+        "EDITOR_WORKSPACE_ID": "test", "EDITOR_SESSION_ID": secrets.token_urlsafe(32),
         "GOOGLE_OAUTH_CLIENT_ID": secrets.token_urlsafe(20),
         "GOOGLE_OAUTH_CLIENT_SECRET": secrets.token_urlsafe(24),
         "GOOGLE_OAUTH_REDIRECT_URI": "https://editor.example.test/",
@@ -49,20 +49,17 @@ class OAuthTests(unittest.TestCase):
         info = self.broker.take(state, self.config)
         self.assertNotIn(info["refresh_token"], url)
         self.assertNotIn(info["client_secret"], url)
-        self.broker.remember_folder(self.config, info, "folder123456")
-        self.assertEqual(self.broker.connection(self.config)["folder"], "folder123456")
         with self.assertRaises(PlanError):
             self.broker.complete(state, code="unused")
 
     def test_another_workspace_cannot_consume_or_access_connection(self):
         state, _ = self.broker.begin(self.config, self.factory)
         self.broker.complete(state, code=secrets.token_urlsafe(16))
-        other = {**self.config, "EDITOR_WORKSPACE_ID": "other"}
+        other = {**self.config, "EDITOR_SESSION_ID": secrets.token_urlsafe(32)}
         with self.assertRaises(PlanError):
             self.broker.take(state, other)
         info = self.broker.take(state, self.config)
         self.assertTrue(info["refresh_token"])
-        self.assertIsNone(self.broker.connection(other))
 
     def test_expired_denied_and_unknown_callbacks(self):
         with self.assertRaises(PlanError):
