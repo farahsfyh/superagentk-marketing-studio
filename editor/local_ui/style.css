@@ -747,3 +747,23 @@ small {
 .template-mini .card-body p.template-features {
   display: block;
 }
+
+.upload-report {
+  padding: 18px 22px;
+  background: #edf4ed;
+  border: 1px solid #b7cdbb;
+  border-radius: 12px;
+  margin-bottom: 22px;
+}
+.upload-report progress {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+}
+.upload-report p {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.upload-error {
+  color: #a22b20 !important;
+}

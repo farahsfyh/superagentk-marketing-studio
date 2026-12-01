@@ -96,6 +96,9 @@ def compile_timeline(draft, assets, for_export=True):
                 'start': round(cursor, 6), 'duration': round(length, 6), 'in': start, 'out': source_end,
                 'audio': bool(asset.get('audio')) and mode != 'song', 'transition': {'type': transition['type'], 'seconds': overlap if index else 0},
                 'effects': copy.deepcopy(recipe['effects']), 'caption': caption}
+        if asset.get('render_key'):
+            require(object_key(asset['render_key']) and asset['render_key'].startswith('local/'), 'Invalid working media key.')
+            clip['render_key'] = asset['render_key']
         tracks[asset['kind']].append(clip)
         cursor += length - overlap
     title, cta = draft.get('title', '').strip(), draft.get('cta', '').strip()

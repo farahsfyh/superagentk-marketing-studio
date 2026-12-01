@@ -106,6 +106,15 @@ class TimelineTests(unittest.TestCase):
                 with urllib.request.urlopen(request) as response:
                     uploaded = json.load(response)
                 self.assertEqual(uploaded['kind'], 'image')
+                for index in range(20):
+                    request = urllib.request.Request(base+f'/api/assets?name=photo-{index}.jpg', data=photo.getvalue(),
+                                                     headers={'X-Editor-Request': '1'}, method='POST')
+                    with urllib.request.urlopen(request) as response:
+                        self.assertEqual(response.status, 201)
+                self.assertEqual(len(demo.state['assets']), 21)
+                batch = draft()
+                batch['media'] = [{'key': a['key']} for a in demo.state['assets']]
+                self.assertEqual(len(compile_timeline(batch, demo.state['assets'])['tracks']['image']), 21)
                 request = urllib.request.Request(base+'/media/'+uploaded['thumbnail'], headers={'Range': 'bytes=0-19'})
                 with urllib.request.urlopen(request) as response:
                     self.assertEqual(response.status, 206)

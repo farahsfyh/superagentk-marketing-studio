@@ -17,6 +17,8 @@ let compiledTimeline = null,
   compiledSignature = "",
   timelineTimer;
 let audition = null;
+let uploadReport = null,
+  uploadBusy = false;
 const cache = new Map(),
   fontCache = new Set();
 let musicPlayer = null;
@@ -132,6 +134,7 @@ function fresh() {
   selectedClip = 0;
 }
 function go(next) {
+  if (uploadBusy) return toast("Wait for this upload batch to finish.");
   if (project && ["editor", "export"].includes(next) && !compatible(recipe())) {
     next = "templates";
     toast("Choose a template for your updated media.");
@@ -295,15 +298,13 @@ function startTemplatePreview(t, choose) {
     name: t.name + " preview",
     mode: "mix",
     template: t.id,
-    media: pool
-      .slice(0, 40)
-      .map((a, i) => ({
-        id: a.id || "preview-" + i,
-        key: a.key,
-        in: a.in || 0,
-        out: a.out || a.duration,
-        caption: a.caption || "",
-      })),
+    media: pool.slice(0, 40).map((a, i) => ({
+      id: a.id || "preview-" + i,
+      key: a.key,
+      in: a.in || 0,
+      out: a.out || a.duration,
+      caption: a.caption || "",
+    })),
     duration: t.duration,
     palette: audition.project?.palette || "midnight",
     font: audition.project?.font || catalog.fonts[0]?.id,
@@ -559,7 +560,10 @@ function uploadScreen() {
     drop,
     el("div", "↑", "drop-icon"),
     el("h2", "Drop your media here"),
-    el("p", "JPG, PNG, WebP, MP4 or MOV · Up to 100 MB each"),
+    el(
+      "p",
+      "Up to 40 photos or clips per project · JPG, PNG, WebP, MP4 or MOV · 100 MB each",
+    ),
     button("Choose photos & clips", () => $("media-upload").click(), "primary"),
   );
   drop.ondragover = (e) => {
@@ -1442,41 +1446,98 @@ function render() {
   else if (screen === "editor") editor();
   else if (screen === "export") exportScreen();
 }
+function renderUploadReport() {
+  let box = $("upload-report");
+  if (!uploadReport) return;
+  if (!box) {
+    box = el("section", undefined, "upload-report");
+    box.id = "upload-report";
+    app.prepend(box);
+  }
+  box.replaceChildren();
+  box.setAttribute("role", "status");
+  box.setAttribute("aria-live", "polite");
+  const report = uploadReport;
+  box.append(
+    el(
+      "strong",
+      uploadBusy
+        ? `Preparing ${report.finished + 1} of ${report.total}: ${report.current}`
+        : `Upload finished: ${report.success} ready, ${report.errors.length} failed`,
+    ),
+  );
+  const progress = el("progress");
+  progress.max = report.total;
+  progress.value = report.finished;
+  progress.setAttribute("aria-label", "Files processed");
+  box.append(progress);
+  if (uploadBusy)
+    box.append(
+      el(
+        "p",
+        "HDR clips are converted automatically. This may take longer than a photo upload.",
+      ),
+    );
+  for (const failure of report.errors)
+    box.append(el("p", failure.name + ": " + failure.error, "upload-error"));
+}
 async function upload(files, role) {
   const inputFiles = [...files];
   if (!inputFiles.length) return;
+  if (uploadBusy) return toast("Wait for the current upload batch to finish.");
+  const target = project;
+  uploadBusy = true;
+  uploadReport = {
+    total: inputFiles.length,
+    finished: 0,
+    success: 0,
+    errors: [],
+    current: "",
+  };
   app.classList.add("loading");
-  try {
-    for (const file of inputFiles) {
-      toast("Preparing " + file.name + "…");
-      const r = await fetch(
+  for (const file of inputFiles) {
+    uploadReport.current = file.name;
+    renderUploadReport();
+    try {
+      if (role === "media" && target.media.length >= 40)
+        throw Error(
+          "This project already has 40 items. Start another video to add more.",
+        );
+      const response = await fetch(
         "/api/assets?name=" + encodeURIComponent(file.name) + "&role=" + role,
         { method: "POST", headers: { "X-Editor-Request": "1" }, body: file },
       );
-      const a = await r.json();
-      if (!r.ok) throw Error(a.error);
-      state.assets.push(a);
+      const a = await response.json();
+      if (!response.ok) throw Error(a.error || "Could not process this file.");
+      if (!state.assets.some((item) => item.key === a.key))
+        state.assets.push(a);
       if (role === "media")
-        project.media.push({
+        target.media.push({
           id: crypto.randomUUID(),
           key: a.key,
           in: 0,
           out: a.duration || undefined,
           caption: "",
         });
-      else if (role === "music") project.music = a.key;
-      else if (role === "logo") project.logo = a.key;
-      else project.font = a.key;
+      else if (role === "music") target.music = a.key;
+      else if (role === "logo") target.logo = a.key;
+      else target.font = a.key;
+      uploadReport.success++;
+      await api("/api/projects", target);
+      state.projects[target.id] = structuredClone(target);
+    } catch (error) {
+      uploadReport.errors.push({ name: file.name, error: error.message });
     }
-    scheduleSave();
-    render();
-    toast("Your files are ready.");
-  } catch (e) {
-    render();
-    toast(e.message);
-  } finally {
-    app.classList.remove("loading");
+    uploadReport.finished++;
+    renderUploadReport();
   }
+  uploadBusy = false;
+  app.classList.remove("loading");
+  render();
+  renderUploadReport();
+  toast(
+    `${uploadReport.success} files ready${uploadReport.errors.length ? "; see failed files above." : "."}`,
+  );
 }
 async function poll() {
   state = await api("/api/state");
@@ -1494,6 +1555,7 @@ for (const [id, role] of [
   };
 $("home").onclick = (e) => {
   e.preventDefault();
+  if (uploadBusy) return toast("Wait for this upload batch to finish.");
   if (audition) endTemplatePreview();
   save(false);
   go("home");

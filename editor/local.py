@@ -18,6 +18,7 @@ from .module import render_preview
 from .timeline import compile_timeline, recipes, fonts, MODES, PALETTES
 from .timeline_render import render_timeline
 from .render import probe, ffmpeg, checksum
+from .ingest import prepare_video
 from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
 
@@ -256,15 +257,7 @@ def handler(demo):
                             thumb.save(demo.store.path(preview_key))
                             asset.update(thumbnail=preview_key, proxy=preview_key)
                     elif kind == 'video':
-                        info = probe(path)
-                        require(0 < info['duration'] <= 900, 'Use clips under 15 minutes.')
-                        asset.update(duration=info['duration'], audio=info['audio'])
-                        preview_key, thumb_key = key + '-preview.mp4', key + '-thumb.jpg'
-                        ffmpeg(['-i', str(path), '-vf', 'scale=360:640:force_original_aspect_ratio=decrease',
-                                '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-crf', '28', '-c:a', 'aac',
-                                '-movflags', '+faststart', str(demo.store.path(preview_key))], path.parent)
-                        ffmpeg(['-i', str(demo.store.path(preview_key)), '-frames:v', '1', str(demo.store.path(thumb_key))], path.parent)
-                        asset.update(proxy=preview_key, thumbnail=thumb_key)
+                        asset.update(prepare_video(demo.store, key))
                     elif kind == 'font':
                         ImageFont.truetype(str(path), 24)
                     else:

@@ -16,7 +16,9 @@ pilot, not an authenticated public service.
 
 1. Start a video or choose an inspiration card on Home.
 2. Add JPG/PNG/WebP photos and MP4/MOV clips. Files receive local thumbnails;
-   new video uploads get low-resolution browser proxies. Remove or reorder
+   new video uploads get low-resolution browser proxies. HDR PQ/HLG clips are
+   automatically tone-mapped to an SDR working copy for preview and export;
+   originals are retained unchanged. Remove or reorder
    project media without deleting the original upload.
 3. Choose Mix & match, With song, or (when videos are present) Soft background
    music. Photo-only projects never show the soft music mode.
@@ -66,6 +68,12 @@ The additive local JSON upgrade creates `projects`, maps older `footage` assets
 to `video`, probes their duration/audio metadata and creates missing thumbnails.
 Older jobs and originals are retained; Home exposes older preview downloads.
 No SQL schema or deployed Streamlit entrypoint changed.
+
+Upload batches report per-file progress and continue after a failed file. Successful
+items save to the draft immediately. Twenty-one photos can be uploaded together;
+the project cap is 40 photos/clips. Unsupported or corrupt files are listed by
+name so only those files need retrying. HDR conversion can take longer than a
+photo upload. The FFmpeg build must include zscale and tonemap filters.
 
 Uploads are capped at 100 MB each; photos at 40 megapixels, video at 15 minutes,
 music at one hour and a project at 40 media items. This is a local pilot, not a
