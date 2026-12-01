@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "cinematic",
+  "name": "Cinematic",
+  "description": "A slower look at somewhere special.",
+  "media": ["video"],
+  "modes": ["mix", "song", "soft"],
+  "duration": 30,
+  "pace": "relaxed",
+  "transition": {
+    "type": "fade",
+    "seconds": 0.6
+  },
+  "effects": ["mono"],
+  "text_style": "editorial",
+  "music_mood": "atmospheric",
+  "media_slots": {
+    "min": 1,
+    "max": 40
+  }
+}

@@ -2,7 +2,9 @@
 
 ## Current testing direction
 
-The owner now wants local browser testing and later SuperAgentK embedding.
+The owner now wants the template-first Phase 1 flow in docs/template-flow-plan.md,
+local browser testing and later SuperAgentK embedding. Keep photos and clips as
+original media; never generate video. Export checks belong at Export.
 For local-module changes, use `python -m editor.local` and editor tests instead
 of connecting to Streamlit. Local persistent data is permitted for this
 single-user demo. Do not merge or deploy the Streamlit main branch as part of

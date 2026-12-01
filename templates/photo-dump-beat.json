@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "photo-dump-beat",
+  "name": "Photo dump beat",
+  "description": "Quick moments, one bright story.",
+  "media": ["image"],
+  "modes": ["mix", "song"],
+  "duration": 15,
+  "pace": "fast",
+  "transition": {
+    "type": "cut",
+    "seconds": 0
+  },
+  "effects": ["zoom"],
+  "text_style": "bold",
+  "music_mood": "energetic",
+  "media_slots": {
+    "min": 1,
+    "max": 40
+  }
+}

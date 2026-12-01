@@ -1,59 +1,97 @@
-# Local Video Editor
+# Template-first local Video Editor
 
-This demo runs independently of Streamlit. No Google connection, client ID,
-client secret, password or paid generation API is needed. Original footage,
-saved plans, render statuses and previews stay in `.editor-local/` on this
-computer. This is a single-user development tool, bound to 127.0.0.1; do not
-expose it publicly or use it as a hosted multi-user service.
-
-From the repository root:
+Run from the repository root:
 
 ```powershell
 python -m pip install Pillow
-python -m editor.local
-```
-
-Install FFmpeg and FFprobe on PATH, or supply their executable paths:
-
-```powershell
 python -m editor.local --ffmpeg C:/tools/ffmpeg.exe --ffprobe C:/tools/ffprobe.exe
 ```
 
-Open http://127.0.0.1:8765. Upload footage (MP4/MOV), your actual PNG logo and a
-licensed TTF/OTF font. Add scenes with in/out times, captions and verified people
-details. Confirm cut boundaries and font permission, then render. Jobs show
-queued, rendering, failed or ready for review. Successful previews play in the
-browser and download as one combined MP4 with opening and closing cards.
-The server processes one render at a time. An interrupted render becomes failed
-after restart; the browser selects the next version when you retry. Saved versions are immutable.
-Uploads are limited to 100 MB each. Back up the data folder yourself.
+Or omit executable flags if FFmpeg and FFprobe are on PATH. Open
+http://127.0.0.1:8765. No Streamlit, Google OAuth credentials, password or paid
+video API is required. Keep the server on loopback; it is a single-user local
+pilot, not an authenticated public service.
 
-The preview uses fit framing and manual captions. It does not yet automate
-transcription, scene selection or face tracking. The existing renderer reports
-pending quality checks; previews are not approved PRD master exports. No actual
-reference footage/reel acceptance test has been supplied yet.
+## Phase 1 flow
 
-## SuperAgentK integration boundary
+1. Start a video or choose an inspiration card on Home.
+2. Add JPG/PNG/WebP photos and MP4/MOV clips. Files receive local thumbnails;
+   new video uploads get low-resolution browser proxies. Remove or reorder
+   project media without deleting the original upload.
+3. Choose Mix & match, With song, or (when videos are present) Soft background
+   music. Photo-only projects never show the soft music mode.
+4. Choose a compatible template. Six recipes live in `/templates`: Photo dump
+   beat, Class recap, Testimonial clean, Promo countdown, Story slideshow and
+   Cinematic. Filter by pace or music mood.
+5. Watch the live canvas preview, scrub it, add title/CTA/scene text, choose one
+   of ten colour themes and three locally installed font choices, or upload a
+   font/logo/music track. Swapping templates preserves media, user text and
+   source trims. Opening a template initially suggests its length; changing the
+   look inside the editor keeps the current length. Undo restores prior edits.
+6. Export a 1080x1920 MP4 from original media. Permission checks are required
+   here, with red asterisks, rather than during creative editing. Music modes
+   require an uploaded track and permission. Full-quality rendering runs in a
+   background worker with queued/rendering/failed/ready states and downloads.
 
-`editor.module.render_preview(plan, format_name, store, scratch, job_id)` is the
-framework-independent entrypoint. It accepts the validated versioned plan from
-`editor.plan`, a requested format, a temporary directory, an alphanumeric job ID
-and an injected storage object implementing:
+Short selected video sections hold their final frame to fill template slots;
+source audio pads with silence. In song mode original audio is muted. Soft
+music mode retains original voices and sidechain-ducks the uploaded music in
+FFmpeg. The browser uses a quiet music bed as a layout preview; exact ducking,
+resampling, colour conversion and text rasterization are checked in the final
+export. Centre-cropping is manual-review framing, not face tracking.
 
-- `download(object_key, destination_path)`
-- `upload(object_key, source_path, mime_type)`
+Templates only cut, transition, zoom, grade, overlay and mix supplied media.
+There is no AI video generation. Photo dump beat currently uses evenly timed
+cuts; **automatic beat detection belongs to Phase 2**. Do not interpret template
+names as a claim that beat detection, silence cutting, countdown numerals or
+word-by-word captions are implemented. Effects in this phase are cut, fade,
+slide, photo/video push-in and warm/mono grade; the broader effect library is
+later work.
 
-It returns JSON-safe video/thumbnail object keys, dimensions, duration, checksum,
-technical checks and pending human-review checks. All inputs must share the
-plan's workspace prefix. The host must enforce authenticated workspace access,
-persist jobs and versions, run this function in a background worker, and provide
-authorized media downloads. The local HTTP server is only a demo host.
+## Storage and compatibility
 
-For SuperAgentK, reuse its existing sign-in and managed Drive connection. The
-operator configures any OAuth application once on the server; end users should
-only see a connection button. Exact SuperAgentK routes, SDK hooks, storage
-adapter and packaging remain pending its mini-app example or integration docs.
-This repository does not claim to provide an import-ready SuperAgentK manifest.
+`.editor-local/state.json` keeps assets, drafts, immutable export timelines and
+job history. Outputs and originals live below the same local folder. Back it up
+manually. An interrupted render becomes failed on restart; exporting again
+creates a fresh attempt. Matching successful/active exports are reused; changed
+edits get a new version automatically. No user-entered IDs or versions.
 
-Keep this change on its feature branch until the intended host is ready.
-Merging to main may trigger the existing Streamlit deployment.
+The additive local JSON upgrade creates `projects`, maps older `footage` assets
+to `video`, probes their duration/audio metadata and creates missing thumbnails.
+Older jobs and originals are retained; Home exposes older preview downloads.
+No SQL schema or deployed Streamlit entrypoint changed.
+
+Uploads are capped at 100 MB each; photos at 40 megapixels, video at 15 minutes,
+music at one hour and a project at 40 media items. This is a local pilot, not a
+replacement for hosted durable storage or multi-user authorization.
+
+## Timeline and future host integration
+
+`editor.timeline.compile_timeline(draft, assets)` fills template slots into
+schema-version-1 JSON with image/video/text/audio tracks, source in/out points,
+start/duration, transitions, effects and style. `/api/timeline` returns the same
+normalization for browser preview; export revalidates the draft and saves a
+snapshot. `/api/projects` saves editable drafts. `/api/exports` enforces consent,
+queues immutable versions and publishes verified output checksums.
+
+`editor.timeline_render.render_timeline(timeline, store, scratch, quality)`
+accepts a store whose `path(key)` resolves authorized local input files. A future
+SuperAgentK worker should materialize private host assets to scoped scratch
+files before calling this function and publish the returned video/thumbnail.
+The earlier `editor.module` adapter remains available for legacy plan renders.
+SuperAgentK login, managed Drive connections, SDK routes and packaging still
+need its mini-app example/integration docs. No import-ready manifest is claimed.
+
+## Validation and remaining phases
+
+The tests cover mode/media restrictions, exact overlap timing, source bounds,
+nonfinite numbers, template-swap preservation, export consent/versioning, mixed
+image/video full-HD export with crossfade and ducked music, and a photo zoom/
+slide render. Local browser QA covers mode/gallery/style/text/preview/export.
+
+Phase 2 adds automatic captions, voice, beat detection and silence cleanup.
+Phase 3 adds advanced timeline edits, the other modes, other ratios and brand
+kits. Phase 4 adds administration, collaboration and publishing integrations.
+The original PRD reference-footage acceptance and automated quality approval
+remain pending. Exports are available for human review, not labelled approved
+masters. Keep the branch unmerged while main is connected to Streamlit.

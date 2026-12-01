@@ -1,0 +1,112 @@
+"""Phase-one template recipes and the shared browser/worker timeline contract."""
+import copy
+import json
+import math
+import uuid
+from pathlib import Path
+
+from .plan import require, object_key
+
+TEMPLATE_DIR = Path(__file__).resolve().parent.parent / 'templates'
+PALETTES = [
+    {'id': 'midnight', 'name': 'Midnight', 'background': '#10263d', 'text': '#ffffff', 'accent': '#73e0c1'},
+    {'id': 'paper', 'name': 'Paper', 'background': '#f6f1e8', 'text': '#172b35', 'accent': '#d85839'},
+    {'id': 'berry', 'name': 'Berry', 'background': '#391f3e', 'text': '#fff0fa', 'accent': '#f7a5c7'},
+    {'id': 'forest', 'name': 'Forest', 'background': '#163e34', 'text': '#fff6df', 'accent': '#cde69f'},
+    {'id': 'cobalt', 'name': 'Cobalt', 'background': '#183bad', 'text': '#ffffff', 'accent': '#e8f283'},
+    {'id': 'sunset', 'name': 'Sunset', 'background': '#592b32', 'text': '#fff4e3', 'accent': '#ffb176'},
+    {'id': 'mono', 'name': 'Mono', 'background': '#171717', 'text': '#ffffff', 'accent': '#bcbcbc'},
+    {'id': 'lavender', 'name': 'Lavender', 'background': '#393751', 'text': '#ffffff', 'accent': '#c6bbff'},
+    {'id': 'ocean', 'name': 'Ocean', 'background': '#103d53', 'text': '#eaffff', 'accent': '#71d4ee'},
+    {'id': 'clay', 'name': 'Clay', 'background': '#714736', 'text': '#fff7eb', 'accent': '#e0bf91'},
+]
+MODES = [
+    {'id': 'mix', 'name': 'Mix & match', 'description': 'A story from your photos and clips.', 'media': ['image', 'video']},
+    {'id': 'song', 'name': 'With song', 'description': 'Set the pace with your own music.', 'media': ['image', 'video']},
+    {'id': 'soft', 'name': 'Soft background music', 'description': 'Keep voices clear over a quiet music bed.', 'media': ['video']},
+]
+
+
+def recipes():
+    return [json.loads(path.read_text(encoding='utf-8')) for path in sorted(TEMPLATE_DIR.glob('*.json'))]
+
+
+def fonts():
+    """Use fonts installed by the operator; never redistribute OS font files."""
+    candidates = [
+        ('clean', 'Clean sans', ['C:/Windows/Fonts/arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']),
+        ('editorial', 'Editorial serif', ['C:/Windows/Fonts/georgia.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf']),
+        ('friendly', 'Friendly sans', ['C:/Windows/Fonts/verdana.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf']),
+    ]
+    return {key: {'id': key, 'name': name, 'path': next((Path(p) for p in paths if Path(p).is_file()), None)}
+            for key, name, paths in candidates if any(Path(p).is_file() for p in paths)}
+
+
+def finite(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def compile_timeline(draft, assets, for_export=True):
+    """Fill a recipe without changing source IDs, user text or explicit trims."""
+    require(isinstance(draft, dict), 'Project must be an object.')
+    by_key = {a['key']: a for a in assets}
+    recipe = next((r for r in recipes() if r['id'] == draft.get('template')), None)
+    require(recipe is not None, 'Choose a template.')
+    mode = draft.get('mode', 'mix')
+    require(mode in recipe['modes'], 'This template does not support that mode.')
+    selected = draft.get('media', [])
+    require(isinstance(selected, list) and 1 <= len(selected) <= 40, 'Add between 1 and 40 photos or clips.')
+    require(all(isinstance(item, dict) and item.get('key') in by_key for item in selected), 'Choose uploaded media.')
+    media = [by_key[item['key']] for item in selected]
+    require(all(a['kind'] in recipe['media'] for a in media), 'This template needs a different media type.')
+    require(mode != 'soft' or any(a['kind'] == 'video' for a in media), 'Soft music mode needs a video clip.')
+    duration = draft.get('duration', recipe['duration'])
+    require(finite(duration) and 5 <= duration <= 90, 'Choose a length between 5 and 90 seconds.')
+    palette = next((p for p in PALETTES if p['id'] == draft.get('palette', 'midnight')), None)
+    require(palette is not None, 'Choose a colour theme.')
+    font = draft.get('font', 'clean')
+    require(font in fonts() or (font in by_key and by_key[font]['kind'] == 'font'), 'Choose an available font.')
+    logo = draft.get('logo') or None
+    require(not logo or (logo in by_key and by_key[logo]['kind'] in ('logo', 'image')), 'Choose an uploaded logo.')
+    music = draft.get('music') or None
+    require(not music or (music in by_key and by_key[music]['kind'] == 'audio'), 'Choose an uploaded music track.')
+    require(not for_export or mode not in ('song', 'soft') or music, 'Add a music track to use this mode.')
+    for field in ('title', 'cta', 'name'):
+        require(isinstance(draft.get(field, ''), str) and len(draft.get(field, '')) <= 160
+                and not any(ord(c) < 32 for c in draft.get(field, '')), f'Keep {field} to one short line.')
+    transition = recipe['transition']
+    overlap = min(transition['seconds'], duration / len(selected) / 4) if len(selected) > 1 else 0
+    # Quantize once so many short slots cannot accumulate encoder frame rounding.
+    overlap = round(overlap * 30) / 30
+    total_frames = round(duration * 30) + round(overlap * 30) * (len(selected) - 1)
+    base_frames, extra = divmod(total_frames, len(selected))
+    lengths = [(base_frames + (1 if index < extra else 0)) / 30 for index in range(len(selected))]
+    tracks = {'video': [], 'image': [], 'text': [], 'audio': []}
+    cursor = 0
+    for index, (item, asset, length) in enumerate(zip(selected, media, lengths)):
+        start = item.get('in', 0)
+        require(finite(start) and start >= 0, 'Invalid source trim.')
+        source_end = item.get('out', asset.get('duration', start + 1))
+        require(finite(source_end) and source_end > start, 'Invalid source trim.')
+        if asset['kind'] == 'video':
+            require(source_end <= asset['duration'] + .03, 'A trim goes past the source clip.')
+        caption = item.get('caption', '')
+        require(isinstance(caption, str) and len(caption) <= 160 and '\n' not in caption, 'Shorten the scene caption.')
+        clip = {'id': item.get('id', f'clip-{index}'), 'key': asset['key'], 'kind': asset['kind'],
+                'start': round(cursor, 6), 'duration': round(length, 6), 'in': start, 'out': source_end,
+                'audio': bool(asset.get('audio')) and mode != 'song', 'transition': {'type': transition['type'], 'seconds': overlap if index else 0},
+                'effects': copy.deepcopy(recipe['effects']), 'caption': caption}
+        tracks[asset['kind']].append(clip)
+        cursor += length - overlap
+    title, cta = draft.get('title', '').strip(), draft.get('cta', '').strip()
+    if title:
+        tracks['text'].append({'text': title, 'start': 0, 'end': min(3, duration), 'position': 'title'})
+    if cta:
+        tracks['text'].append({'text': cta, 'start': max(0, duration - 3), 'end': duration, 'position': 'cta'})
+    if music:
+        tracks['audio'].append({'key': music, 'start': 0, 'duration': duration, 'volume': .14 if mode == 'soft' else .65,
+                                'duck': mode == 'soft', 'loop': True})
+    return {'schema_version': 1, 'project_id': draft.get('id') or uuid.uuid4().hex, 'name': draft.get('name', '') or 'Untitled video',
+            'template': recipe['id'], 'mode': mode, 'duration': duration, 'width': 1080, 'height': 1920,
+            'style': {'palette': palette, 'font': font, 'logo': logo, 'text_style': recipe['text_style']},
+            'tracks': tracks}

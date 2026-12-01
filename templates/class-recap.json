@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "class-recap",
+  "name": "Class recap",
+  "description": "Give the day a story worth sharing.",
+  "media": ["image", "video"],
+  "modes": ["mix", "song", "soft"],
+  "duration": 30,
+  "pace": "normal",
+  "transition": {
+    "type": "fade",
+    "seconds": 0.35
+  },
+  "effects": [],
+  "text_style": "clean",
+  "music_mood": "uplifting",
+  "media_slots": {
+    "min": 1,
+    "max": 40
+  }
+}

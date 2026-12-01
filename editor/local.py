@@ -1,5 +1,7 @@
 """Loopback-only, single-user demo. Run with python -m editor.local."""
 import argparse
+import copy
+import re
 import json
 import mimetypes
 import os
@@ -13,6 +15,10 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 
 from .module import render_preview
+from .timeline import compile_timeline, recipes, fonts, MODES, PALETTES
+from .timeline_render import render_timeline
+from .render import probe, ffmpeg, checksum
+from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
 
 
@@ -43,6 +49,23 @@ class Demo:
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.record = self.store.root / 'state.json'
         self.state = json.loads(self.record.read_text()) if self.record.exists() else {'assets': [], 'jobs': []}
+        self.state.setdefault('projects', {})
+        for asset in self.state['assets']:
+            if asset.get('kind') == 'footage':
+                asset['kind'] = 'video'
+            if asset.get('kind') == 'video' and 'duration' not in asset:
+                try:
+                    info = probe(self.store.path(asset['key']))
+                    asset.update(duration=info['duration'], audio=info['audio'])
+                except ValueError:
+                    asset['unavailable'] = True
+            if asset.get('kind') == 'video' and not asset.get('thumbnail') and not asset.get('unavailable'):
+                try:
+                    thumb_key = asset['key'] + '-thumb.jpg'
+                    ffmpeg(['-i', str(self.store.path(asset['key'])), '-vf', 'scale=360:-2', '-frames:v', '1', str(self.store.path(thumb_key))], self.store.root)
+                    asset['thumbnail'] = thumb_key
+                except ValueError:
+                    pass
         for job in self.state['jobs']:
             if job['status'] in ('queued', 'rendering'):
                 job.update(status='failed', error='Local server stopped. Submit a new version to retry.')
@@ -74,13 +97,50 @@ class Demo:
                 self.pool.submit(self.run, job)
             return jobs
 
+    def save_project(self, draft):
+        require(isinstance(draft, dict) and re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', draft.get('id', '')), 'Invalid project.')
+        with self.lock:
+            self.state['projects'][draft['id']] = copy.deepcopy(draft)
+            self.save()
+        return draft
+
+    def export(self, payload):
+        require(isinstance(payload, dict), 'Invalid export request.')
+        draft, consent = payload.get('draft'), payload.get('consent', {})
+        require(isinstance(draft, dict), 'Choose a project to export.')
+        require(isinstance(consent, dict) and consent.get('media') is True, 'Confirm permission to use your media and any visible people.')
+        require(consent.get('music') is True or not draft.get('music'), 'Confirm permission to use this music.')
+        require(consent.get('font') is True or draft.get('font', 'clean') in fonts(), 'Confirm permission to use your uploaded font.')
+        self.save_project(draft)
+        with self.lock:
+            timeline = compile_timeline(draft, self.state['assets'])
+            previous = [j for j in self.state['jobs'] if j.get('timeline', {}).get('project_id') == draft['id']]
+            same = next((j for j in reversed(previous) if j['timeline'] == timeline and j['status'] != 'failed'), None)
+            if same:
+                return same
+            job = {'id': uuid.uuid4().hex, 'status': 'queued', 'timeline': timeline, 'name': timeline['name'],
+                   'version': len(previous) + 1, 'consent': consent}
+            self.state['jobs'].append(job)
+            self.save()
+            self.pool.submit(self.run, job)
+            return job
+
     def run(self, job):
         try:
             with self.lock:
                 job['status'] = 'rendering'
                 self.save()
             with tempfile.TemporaryDirectory(prefix='editor-') as directory:
-                result = render_preview(job['plan'], job['format'], self.store, Path(directory), job['id'])
+                if 'timeline' in job:
+                    rendered = render_timeline(job['timeline'], self.store, Path(directory), 'export')
+                    result = {k: v for k, v in rendered.items() if k not in ('path', 'thumbnail')}
+                    for source, field, suffix, mime in [('path', 'video_key', '.mp4', 'video/mp4'), ('thumbnail', 'thumbnail_key', '.jpg', 'image/jpeg')]:
+                        key = 'local/outputs/' + job['id'] + suffix
+                        self.store.upload(key, rendered[source], mime)
+                        require(checksum(self.store.path(key)) == checksum(rendered[source]), 'Saved export did not match.')
+                        result[field] = key
+                else:
+                    result = render_preview(job['plan'], job['format'], self.store, Path(directory), job['id'])
             with self.lock:
                 job.update(status='ready_for_review', result=result)
                 self.save()
@@ -104,13 +164,20 @@ def handler(demo):
             route = unquote(urlsplit(self.path).path)
             try:
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Open this demo using its 127.0.0.1 address.')
-                if route == '/api/state':
+                if route == '/api/catalog':
+                    return self.reply(200, {'templates': recipes(), 'modes': MODES, 'palettes': PALETTES,
+                                            'fonts': [{'id': f['id'], 'name': f['name']} for f in fonts().values()]})
+                if route.startswith('/fonts/'):
+                    selected_font = fonts().get(route[7:])
+                    require(selected_font is not None, 'Unknown font.')
+                    path = selected_font['path']
+                elif route == '/api/state':
                     with demo.lock:
                         return self.reply(200, demo.state)
-                if route.startswith('/media/'):
+                elif route.startswith('/media/'):
                     key = route[7:]
                     with demo.lock:
-                        allowed = {a['key'] for a in demo.state['assets']}
+                        allowed = {a[field] for a in demo.state['assets'] for field in ('key', 'proxy', 'thumbnail') if a.get(field)}
                         for job in demo.state['jobs']:
                             allowed.update(job.get('result', {}).get(k, '') for k in ('video_key', 'thumbnail_key'))
                     require(key in allowed, 'Unknown media.')
@@ -118,12 +185,36 @@ def handler(demo):
                 else:
                     require(route in ('/', '/app.js', '/style.css'), 'Unknown page.')
                     path = Path(__file__).parent / 'local_ui' / ('index.html' if route == '/' else route[1:])
-                self.send_response(200)
+                size = path.stat().st_size
+                start, end = 0, size - 1
+                ranged = self.headers.get('Range') if route.startswith('/media/') else None
+                if ranged:
+                    match = re.fullmatch(r'bytes=(\d+)-(\d*)', ranged)
+                    if not match or int(match[1]) >= size:
+                        self.send_response(416)
+                        self.send_header('Content-Range', f'bytes */{size}')
+                        self.end_headers()
+                        return
+                    start = int(match[1])
+                    end = min(int(match[2]) if match[2] else size - 1, size - 1)
+                    require(end >= start, 'Invalid media range.')
+                self.send_response(206 if ranged else 200)
                 self.send_header('Content-Type', mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
-                self.send_header('Content-Length', str(path.stat().st_size))
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Accept-Ranges', 'bytes')
+                if ranged:
+                    self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+                self.send_header('Content-Length', str(end - start + 1))
                 self.end_headers()
                 with path.open('rb') as source:
-                    shutil.copyfileobj(source, self.wfile)
+                    source.seek(start)
+                    remaining = end - start + 1
+                    while remaining:
+                        chunk = source.read(min(remaining, 1024 * 1024))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
             except (ValueError, OSError) as error:
                 self.reply(404, {'error': str(error)})
 
@@ -139,7 +230,7 @@ def handler(demo):
                     require(0 < length <= 100 * 1024 * 1024, 'Upload a file up to 100 MB.')
                     name = parse_qs(route.query).get('name', ['upload'])[0]
                     suffix = Path(name).suffix.lower()
-                    require(suffix in ('.mp4', '.mov', '.png', '.ttf', '.otf'), 'Use MP4, MOV, PNG, TTF or OTF.')
+                    require(suffix in ('.mp4', '.mov', '.jpg', '.jpeg', '.png', '.webp', '.ttf', '.otf', '.mp3', '.wav', '.m4a', '.ogg'), 'Use photos, MP4/MOV clips, music or a TTF/OTF font.')
                     key = 'local/assets/' + uuid.uuid4().hex + suffix
                     path = demo.store.path(key)
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -150,14 +241,52 @@ def handler(demo):
                             require(chunk, 'Upload was interrupted.')
                             target.write(chunk)
                             remaining -= len(chunk)
-                    asset = {'key': key, 'name': name, 'kind': 'footage' if suffix in ('.mp4', '.mov') else 'logo' if suffix == '.png' else 'font'}
+                    kind = ('video' if suffix in ('.mp4', '.mov') else 'font' if suffix in ('.ttf', '.otf') else 'audio' if suffix in ('.mp3', '.wav', '.m4a', '.ogg') else 'image')
+                    if parse_qs(route.query).get('role') == ['logo']:
+                        require(kind == 'image', 'Choose an image logo.')
+                        kind = 'logo'
+                    asset = {'key': key, 'name': name[:180], 'kind': kind}
+                    if kind in ('image', 'logo'):
+                        with Image.open(path) as image:
+                            require(image.width * image.height <= 40_000_000, 'Use photos smaller than 40 megapixels.')
+                            thumb = ImageOps.exif_transpose(image).convert('RGB')
+                            asset.update(width=thumb.width, height=thumb.height)
+                            thumb.thumbnail((540, 960))
+                            preview_key = key + '-thumb.jpg'
+                            thumb.save(demo.store.path(preview_key))
+                            asset.update(thumbnail=preview_key, proxy=preview_key)
+                    elif kind == 'video':
+                        info = probe(path)
+                        require(0 < info['duration'] <= 900, 'Use clips under 15 minutes.')
+                        asset.update(duration=info['duration'], audio=info['audio'])
+                        preview_key, thumb_key = key + '-preview.mp4', key + '-thumb.jpg'
+                        ffmpeg(['-i', str(path), '-vf', 'scale=360:640:force_original_aspect_ratio=decrease',
+                                '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-crf', '28', '-c:a', 'aac',
+                                '-movflags', '+faststart', str(demo.store.path(preview_key))], path.parent)
+                        ffmpeg(['-i', str(demo.store.path(preview_key)), '-frames:v', '1', str(demo.store.path(thumb_key))], path.parent)
+                        asset.update(proxy=preview_key, thumbnail=thumb_key)
+                    elif kind == 'font':
+                        ImageFont.truetype(str(path), 24)
+                    else:
+                        from .render import run
+                        details = json.loads(run([os.environ.get('FFPROBE', 'ffprobe'), '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path)], path.parent).stdout)
+                        require(any(s['codec_type'] == 'audio' for s in details['streams']), 'This file has no audio.')
+                        asset['duration'] = float(details['format']['duration'])
+                        require(0 < asset['duration'] <= 3600, 'Choose a music track under one hour.')
                     with demo.lock:
                         demo.state['assets'].append(asset)
                         demo.save()
                     return self.reply(201, asset)
-                require(route.path == '/api/previews', 'Unknown operation.')
+                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
+                if route.path == '/api/timeline':
+                    with demo.lock:
+                        return self.reply(200, compile_timeline(plan, demo.state['assets'], for_export=False))
+                if route.path == '/api/projects':
+                    return self.reply(200, demo.save_project(plan))
+                if route.path == '/api/exports':
+                    return self.reply(202, demo.export(plan))
                 return self.reply(202, demo.submit(plan))
             except (ValueError, TypeError, KeyError, OSError) as error:
                 self.reply(400, {'error': str(error)})
