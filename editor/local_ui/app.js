@@ -65,6 +65,45 @@ async function api(path, body) {
     );
   return data;
 }
+const RATIOS = [
+  { id: "9:16", name: "Vertical", width: 1080, height: 1920 },
+  { id: "4:5", name: "Portrait", width: 1080, height: 1350 },
+  { id: "1:1", name: "Square", width: 1080, height: 1080 },
+  { id: "16:9", name: "Landscape", width: 1920, height: 1080 },
+];
+function ratioInfo() {
+  return RATIOS.find((r) => r.id === (project?.ratio || "9:16")) || RATIOS[0];
+}
+function previewSize() {
+  const r = ratioInfo();
+  const factor = 360 / Math.min(r.width, r.height);
+  return [Math.round(r.width * factor), Math.round(r.height * factor)];
+}
+function ratioPicker(parent) {
+  parent.append(el("h3", "Size & ratio"));
+  const choices = el("div", undefined, "ratio-choices");
+  RATIOS.forEach((r) => {
+    const b = button(
+      "",
+      () => change(() => (project.ratio = r.id), true),
+      "ratio-option" + (ratioInfo().id === r.id ? " selected" : ""),
+    );
+    b.setAttribute("aria-label", r.name + " " + r.id);
+    b.setAttribute("aria-pressed", String(ratioInfo().id === r.id));
+    const frame = el("span", undefined, "ratio-frame");
+    frame.style.aspectRatio = r.width + "/" + r.height;
+    append(b, frame, el("strong", r.id), el("small", r.name));
+    choices.append(b);
+  });
+  parent.append(
+    choices,
+    el(
+      "p",
+      `${ratioInfo().width} × ${ratioInfo().height} pixels. Check the crop after switching.`,
+      "ratio-caption",
+    ),
+  );
+}
 function asset(key) {
   return state.assets.find((a) => a.key === key);
 }
@@ -122,6 +161,7 @@ function fresh() {
     template: "class-recap",
     media: [],
     duration: 30,
+    ratio: "9:16",
     palette: "midnight",
     font: catalog.fonts[0]?.id || "",
     logo: null,
@@ -306,6 +346,7 @@ function startTemplatePreview(t, choose) {
       caption: a.caption || "",
     })),
     duration: t.duration,
+    ratio: audition.project?.ratio || "9:16",
     palette: audition.project?.palette || "midnight",
     font: audition.project?.font || catalog.fonts[0]?.id,
     logo: audition.project?.logo || null,
@@ -328,6 +369,7 @@ function endTemplatePreview(apply = false) {
   pauseSources();
   const previous = audition;
   const previewMedia = structuredClone(project.media);
+  const previewRatio = project.ratio || "9:16";
   ({
     project,
     screen,
@@ -343,6 +385,7 @@ function endTemplatePreview(apply = false) {
     previous.choose(previous.template);
     if (previous.screen === "home") {
       project.media = previewMedia;
+      project.ratio = previewRatio;
       go("editor");
       playing = true;
       lastTick = performance.now();
@@ -1048,7 +1091,8 @@ function panelContent(body) {
         project.duration === sec ? "primary small" : "small",
       ),
     );
-  body.append(row, el("p", "Vertical 9:16 · 1080 × 1920 export"));
+  body.append(row);
+  ratioPicker(body);
 }
 function requestTimeline() {
   clearTimeout(timelineTimer);
@@ -1092,8 +1136,8 @@ function stage() {
   const stage = el("div", undefined, "stage");
   const canvas = el("canvas");
   canvas.id = "preview";
-  canvas.width = 360;
-  canvas.height = 640;
+  [canvas.width, canvas.height] = previewSize();
+  canvas.style.aspectRatio = canvas.width + "/" + canvas.height;
   canvas.setAttribute("aria-label", "Live preview of your timeline");
   stage.append(canvas);
   const controls = el("div", undefined, "player-controls");
@@ -1172,6 +1216,7 @@ function pauseSources() {
   if (musicPlayer) musicPlayer.pause();
 }
 function drawSource(ctx, a, local, alpha = 1, offset = 0) {
+  const [W, H] = previewSize();
   const n = source(a);
   if (n instanceof HTMLVideoElement) {
     const desired = Math.min(
@@ -1192,7 +1237,7 @@ function drawSource(ctx, a, local, alpha = 1, offset = 0) {
   const zoom = recipe().effects.includes("zoom")
     ? 1 + 0.08 * Math.min(1, local / a.duration)
     : 1;
-  const scale = Math.max(360 / w, 640 / h) * zoom;
+  const scale = Math.max(W / w, H / h) * zoom;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.filter = recipe().effects.includes("mono")
@@ -1202,8 +1247,8 @@ function drawSource(ctx, a, local, alpha = 1, offset = 0) {
       : "none";
   ctx.drawImage(
     n,
-    (360 - w * scale) / 2 + offset,
-    (640 - h * scale) / 2,
+    (W - w * scale) / 2 + offset,
+    (H - h * scale) / 2,
     w * scale,
     h * scale,
   );
@@ -1211,14 +1256,16 @@ function drawSource(ctx, a, local, alpha = 1, offset = 0) {
 }
 function drawWords(ctx, text, y, palette) {
   if (!text) return;
+  const [W, H] = previewSize();
+  const size = Math.floor(Math.min(W * 0.065, H * 0.045));
   ctx.save();
-  ctx.font = `${Math.round(360 * 0.065)}px "${fontFamily(project.font)}",sans-serif`;
+  ctx.font = `${size}px "${fontFamily(project.font)}",sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   let lines = [],
     line = "";
   for (const char of text) {
-    if (ctx.measureText(line + char).width > 295) {
+    if (ctx.measureText(line + char).width > W * 0.82) {
       lines.push(line);
       line = "";
     }
@@ -1226,14 +1273,14 @@ function drawWords(ctx, text, y, palette) {
   }
   if (line) lines.push(line);
   lines.slice(0, 4).forEach((line, i) => {
-    const yy = y + i * 33,
+    const yy = y + i * size * 1.4,
       w = ctx.measureText(line).width;
     ctx.fillStyle = palette.background;
     ctx.globalAlpha = 0.92;
-    ctx.fillRect(180 - w / 2 - 12, yy - 5, w + 24, 32);
+    ctx.fillRect(W / 2 - w / 2 - W / 30, yy - size / 5, w + W / 15, size * 1.4);
     ctx.globalAlpha = 1;
     ctx.fillStyle = palette.text;
-    ctx.fillText(line, 180, yy);
+    ctx.fillText(line, W / 2, yy);
   });
   ctx.restore();
 }
@@ -1242,12 +1289,13 @@ function syncPreview() {
   if (!canvas || !project) return;
   time = Math.max(0, Math.min(time, project.duration - 0.001));
   loadFont(project.font);
+  const [W, H] = previewSize();
   const ctx = canvas.getContext("2d");
   const palette =
     catalog.palettes.find((p) => p.id === project.palette) ||
     catalog.palettes[0];
   ctx.fillStyle = palette.background;
-  ctx.fillRect(0, 0, 360, 640);
+  ctx.fillRect(0, 0, W, H);
   const clips = timeline();
   let active = clips.filter(
     (a) => time >= a.start && time < a.start + a.duration,
@@ -1265,26 +1313,31 @@ function syncPreview() {
       a,
       Math.max(0, time - a.start),
       slide ? 1 : progress,
-      slide ? 360 * (1 - progress) : 0,
+      slide ? W * (1 - progress) : 0,
     );
   });
-  if (active[0]?.caption) drawWords(ctx, active[0].caption, 640 * 0.7, palette);
-  if (time < 3) drawWords(ctx, project.title, 640 * 0.15, palette);
+  if (active[0]?.caption) drawWords(ctx, active[0].caption, H * 0.7, palette);
+  if (time < 3) drawWords(ctx, project.title, H * 0.15, palette);
   if (time >= project.duration - 3)
-    drawWords(ctx, project.cta, 640 * 0.7, palette);
+    drawWords(ctx, project.cta, H * 0.7, palette);
   if (project.logo) {
     const a = asset(project.logo);
     if (a) {
       const logo = source(a);
       if (logo.complete && logo.naturalWidth) {
-        const w = 72,
+        const w = W / 5,
           h = (w * logo.naturalHeight) / logo.naturalWidth;
-        ctx.drawImage(logo, 360 - w - 20, 640 / 24, w, h);
+        ctx.drawImage(logo, W - w - W / 18, H / 24, w, h);
       }
     }
   }
   ctx.fillStyle = palette.accent;
-  ctx.fillRect(0, 635, 360 * (time / project.duration), 5);
+  ctx.fillRect(
+    0,
+    H - Math.max(4, H / 128),
+    W * (time / project.duration),
+    Math.max(4, H / 128),
+  );
   if ($("scrub")) $("scrub").value = time;
   if ($("stamp"))
     $("stamp").textContent = `${time.toFixed(1)} / ${project.duration}s`;
@@ -1318,7 +1371,7 @@ function exportScreen() {
   app.append(
     heading(
       "Your story, ready to go.",
-      "Take one last look, then export a full-quality vertical MP4.",
+      "Take one last look, choose your size, then export a full-quality MP4.",
     ),
   );
   const layout = el("div", undefined, "export-layout");
@@ -1327,8 +1380,12 @@ function exportScreen() {
   append(
     fields,
     el("h2", "Export settings"),
-    el("p", "MP4 · 1080 × 1920 · 9:16 · " + project.duration + " seconds"),
+    el(
+      "p",
+      `MP4 · ${ratioInfo().width} × ${ratioInfo().height} · ${ratioInfo().id} · ${project.duration} seconds`,
+    ),
   );
+  ratioPicker(fields);
   makeInput(fields, "File name", project.name, (v) =>
     change(() => (project.name = v)),
   );

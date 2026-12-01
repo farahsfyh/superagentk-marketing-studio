@@ -36,7 +36,10 @@ text. With one media item, the preview explains why there is no transition.
    font/logo/music track. Swapping templates preserves media, user text and
    source trims. Opening a template initially suggests its length; changing the
    look inside the editor keeps the current length. Undo restores prior edits.
-6. Export a 1080x1920 MP4 from original media. Permission checks are required
+6. Choose a size in Style or Export: 9:16 (1080x1920), 4:5 (1080x1350),
+   1:1 (1080x1080), or 16:9 (1920x1080). Export an MP4 from original media.
+   Switching ratio resizes the live preview and recalculates the centre crop,
+   text safe areas and logo placement; media, trims and text stay intact. Permission checks are required
    here, with red asterisks, rather than during creative editing. Music modes
    require an uploaded track and permission. Full-quality rendering runs in a
    background worker with queued/rendering/failed/ready states and downloads.
@@ -104,7 +107,7 @@ image/video full-HD export with crossfade and ducked music, and a photo zoom/
 slide render. Local browser QA covers mode/gallery/style/text/preview/export.
 
 Phase 2 adds automatic captions, voice, beat detection and silence cleanup.
-Phase 3 adds advanced timeline edits, the other modes, other ratios and brand
+Phase 3 adds advanced timeline edits, the other modes and brand
 kits. Phase 4 adds administration, collaboration and publishing integrations.
 The original PRD reference-footage acceptance and automated quality approval
 remain pending. Exports are available for human review, not labelled approved
