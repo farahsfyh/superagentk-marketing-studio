@@ -1,5 +1,13 @@
 # AGENTS.md — SuperAgentK Marketing Studio
 
+## Current testing direction
+
+The owner now wants local browser testing and later SuperAgentK embedding.
+For local-module changes, use `python -m editor.local` and editor tests instead
+of connecting to Streamlit. Local persistent data is permitted for this
+single-user demo. Do not merge or deploy the Streamlit main branch as part of
+local testing. See `editor/LOCAL_DEMO.md` for the host adapter boundary.
+
 Instructions for coding agents (Codex, Claude Code) working in this repo. Read this file before every task.
 
 ## What this app is
