@@ -1,10 +1,17 @@
 {
   "schema_version": 1,
   "id": "class-recap",
-  "name": "Class recap",
-  "description": "Give the day a story worth sharing.",
-  "media": ["image", "video"],
-  "modes": ["mix", "song", "soft"],
+  "name": "Event recap",
+  "description": "Bring events, team moments and customer stories together.",
+  "media": [
+    "image",
+    "video"
+  ],
+  "modes": [
+    "mix",
+    "song",
+    "soft"
+  ],
   "duration": 30,
   "pace": "normal",
   "transition": {

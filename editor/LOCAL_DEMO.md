@@ -147,3 +147,14 @@ the original is retained. The checkbox restores the original background. Size,
 opacity and four-corner placement are adjustable, and text moves clear of the logo.
 Existing local logos are prepared on startup. No image-generation service or
 paid API is called by this automatic processing.
+
+## Reusable client kits and interview mode
+
+Style > Themes now saves named client kits (company, site, CTA, fonts, colours
+and logo) for every template. The supplied interview-reel skill also informs a
+question-led Interview mode for two or more source interviews. See
+`docs/interview-reel-guide.md` for transcript review, manual caption row syntax,
+name/role consistency, render processing and the pending ASR verification gates.
+AITraining2U is an optional styling sample; it supplies no default business facts.
+The six display names are Cinematic, Event recap, Photo dump beat, Launch promo,
+Story slideshow and Interview reel; recipe IDs remain compatible with old drafts.

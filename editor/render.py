@@ -78,7 +78,7 @@ def text_overlay(path, width, height, rows, font_path, colour, background=None):
 
 
 def ffmpeg(arguments, cwd):
-    return run([os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+    return run([os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
                 "-filter_complex_threads", "1", "-protocol_whitelist", "file,pipe", *arguments], cwd)
 
 

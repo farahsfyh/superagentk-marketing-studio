@@ -143,6 +143,58 @@ function textStyleControls(body) {
   append(shadow, check, el("span", "Soft shadow (clean / outline)"));
   body.append(shadow);
 }
+function downloadText(name,value){const url=URL.createObjectURL(new Blob([value],{type:'text/plain;charset=utf-8'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function brandControls(body){
+  body.append(el('h3','Client brand kit'),el('p','Keep each company’s branding separate. These details are reused across templates.'));
+  const saved=el('div',undefined,'brand-kit-list');
+  for(const kit of Object.values(state.brand_kits||{}))saved.append(button(kit.name,()=>styleChange(()=>{Object.assign(project,structuredClone(kit.settings));project.brand=structuredClone(kit.brand);project.cta=kit.brand.cta||'';},true),'font-card'));
+  body.append(saved,button('Try AITraining2U editorial sample',()=>styleChange(()=>{project.font='editorial';project.caption_font='clean';project.custom_palette={background:'#f5f0e8',text:'#1c2038',accent:'#ec4899'};project.caption_highlight='#e5ff00';project.text_preset='label';project.font_weight=700;},true),'small'));
+  body.append(el('small','Sample styling only. No company name, URL or training claim is inserted.'));
+  project.brand||={name:'',website:'',cta:''};
+  for(const [key,label] of [['name','Company / client name'],['website','Client website'],['cta','Client call to action']])makeInput(body,label,project.brand[key]||'',value=>change(()=>{project.brand[key]=value;if(key==='cta')project.cta=value;}));
+  const kitName=makeInput(body,'Save kit as','',()=>{});
+  body.append(button('Save client brand kit',async()=>{try{const kit=await api('/api/brand-kits',{name:kitName.value,draft:project});state.brand_kits||={};state.brand_kits[kit.id]=kit;toast('Client brand kit saved.');render();}catch(e){toast(e.message);}},'small'));
+  const wrap=el('label','Caption / speaker font');const select=el('select');
+  for(const font of [...catalog.fonts,...state.assets.filter(a=>a.kind==='font').map(a=>({id:a.key,name:a.name}))]){const o=el('option',font.name);o.value=font.id;select.append(o);}select.value=project.caption_font||project.font;
+  select.onchange=()=>styleChange(()=>project.caption_font=select.value);wrap.append(select);body.append(wrap);
+  makeInput(body,'Caption keyword highlight',project.caption_highlight||currentPalette().accent,value=>styleChange(()=>project.caption_highlight=value),'color');
+}
+function markRequired(input){input.required=true;input.setAttribute('aria-required','true');input.parentElement.insertBefore(el('span',' *','required-marker'),input);return input;}
+function interviewControls(body){
+  project.interview||={questions:[],answers:[],subtitles:true,show_names:false};const edit=project.interview;
+  const status=el('p','Add questions and complete answers to compile the interview preview.','interview-status');status.id='interview-status';body.append(status);
+  body.append(el('h3','Paper edit: question by question'),el('p','Use reviewed transcripts to choose complete answers. Automatic ASR and final re-transcription are not connected yet. No speech or identity is inferred.'));
+  function check(parent,label,value,update){const wrap=el('label',undefined,'check'),input=el('input');input.type='checkbox';input.checked=value;input.onchange=()=>change(()=>update(input.checked));append(wrap,input,el('span',label));parent.append(wrap);}
+  check(body,'Include manually timed captions',edit.subtitles!==false,v=>edit.subtitles=v);
+  check(body,'Show names only if every name is confirmed; otherwise roles only',edit.show_names===true,v=>edit.show_names=v);
+  for(const [index,q] of edit.questions.entries()){
+    const row=el('div',undefined,'interview-question');const questionInput=makeInput(row,'Question '+(index+1),q.text,v=>change(()=>q.text=v));markRequired(questionInput);
+    row.append(button('Remove question',()=>change(()=>{edit.questions.splice(index,1);},true),'small'));body.append(row);
+  }
+  body.append(button('Add question',()=>change(()=>edit.questions.push({id:crypto.randomUUID(),text:''}),true),'small'));
+  for(const [index,answer] of edit.answers.entries()){
+    const box=el('div',undefined,'interview-answer');box.append(el('h3','Answer '+(index+1)));
+    function update(field,value){change(()=>{answer[field]=value;answer.reviewed=false;});}
+    const sourceWrap=el('label','Source interview');const source=el('select');
+    for(const item of selected().filter(a=>a.kind==='video')){const o=el('option',item.name);o.value=item.key;source.append(o);}source.value=answer.key;source.onchange=()=>update('key',source.value);sourceWrap.append(source);markRequired(source);box.append(sourceWrap);
+    const questionWrap=el('label','Group under question');const question=el('select');question.append(el('option','Choose a question'));
+    for(const q of edit.questions){const o=el('option',q.text||'Untitled question');o.value=q.id;question.append(o);}question.value=answer.question||'';question.onchange=()=>update('question',question.value);questionWrap.append(question);markRequired(question);box.append(questionWrap);
+    markRequired(makeInput(box,'Speech start (seconds)',answer.in||0,v=>update('in',v),'number')).step=.01;
+    markRequired(makeInput(box,'Speech end (seconds)',answer.out||0,v=>update('out',v),'number')).step=.01;
+    markRequired(makeInput(box,'Confirmed speaker role',answer.role||'',v=>update('role',v)));
+    makeInput(box,'Name (optional)',answer.name||'',v=>update('name',v));
+    makeInput(box,'Company (optional)',answer.company||'',v=>update('company',v));
+    check(box,'Name verified',answer.name_confirmed===true,v=>{answer.name_confirmed=v;answer.reviewed=false;});
+    const transcriptLabel=el('label','Verbatim transcript for this selected answer');const transcript=el('textarea');transcript.value=answer.transcript||'';transcript.oninput=()=>update('transcript',transcript.value);transcriptLabel.append(transcript);markRequired(transcript);box.append(transcriptLabel);
+    if(edit.subtitles!==false){const label=el('label','Caption rows: start | end | 1–4 spoken words | optional keyword');const area=el('textarea');area.value=answer.captions||'';area.placeholder='Times are relative to speech start';area.oninput=()=>update('captions',area.value);label.append(area);markRequired(area);box.append(label);}
+    const frameLabel=el('label','Speaker position in source');const frame=el('select');for(const [value,name] of [[0,'Left'],[.5,'Centre'],[1,'Right']]){const o=el('option',name);o.value=value;frame.append(o);}frame.value=answer.focus??.5;frame.onchange=()=>update('focus',Number(frame.value));frameLabel.append(frame);box.append(frameLabel);
+    check(box,'I checked the transcript, word boundaries, speaker role and caption timing',answer.reviewed===true,v=>answer.reviewed=v);
+    box.append(button('Move answer earlier',()=>{if(index>0)change(()=>{const [a]=edit.answers.splice(index,1);edit.answers.splice(index-1,0,a);},true);},'small'),button('Remove answer',()=>change(()=>edit.answers.splice(index,1),true),'small'));
+    body.append(box);
+  }
+  body.append(button('Add selected answer',()=>{const source=selected().find(a=>a.kind==='video');if(!source)return toast('Add interview footage first.');change(()=>edit.answers.push({id:crypto.randomUUID(),key:source.key,question:edit.questions[0]?.id||'',in:0,out:Math.min(3,source.duration),role:'',name:'',company:'',transcript:'',captions:'',reviewed:false}),true);},'primary'));
+  body.append(el('p','Answers render in question order. Each shot keeps its confirmed role/name card, source audio and 30 ms fades. Source framing is manual, not automatic face tracking.'));
+}
 function ratioInfo() {
   return RATIOS.find((r) => r.id === (project?.ratio || "9:16")) || RATIOS[0];
 }
@@ -483,6 +535,7 @@ function startTemplatePreview(t, choose) {
     })),
     duration: t.duration,
     ratio: audition.project?.ratio || "9:16",
+    brand:structuredClone(audition.project?.brand||{}),caption_font:audition.project?.caption_font,caption_highlight:audition.project?.caption_highlight,
     custom_palette: audition.project?.custom_palette || null,
     font_scale: audition.project?.font_scale || 1,
     font_weight: audition.project?.font_weight || 400,
@@ -626,7 +679,7 @@ function home() {
   append(
     head,
     el("h2", "Start with a little inspiration"),
-    el("small", "Six templates · Real media only"),
+    el("small", "Example footage · Apply your own client brand"),
   );
   app.append(head);
   const grid = el("div", undefined, "template-grid");
@@ -809,13 +862,14 @@ function modeScreen() {
   const grid = el("div", undefined, "mode-grid");
   const hasVideo = selected().some((a) => a.kind === "video");
   catalog.modes
-    .filter((m) => m.id !== "soft" || hasVideo)
+    .filter((m) => m.id === "interview" ? selected().every(a=>a.kind==="video")&&new Set(selected().map(a=>a.key)).size>=2 : m.id !== "soft" || hasVideo)
     .forEach((m, i) => {
       const c = button(
         "",
         () =>
           change(() => {
             project.mode = m.id;
+            if(m.id==="interview"){project.duration=60;tabName="interview";project.interview||={questions:[],answers:[],subtitles:true,show_names:false};}
             if (!compatible(recipe())) {
               const next = catalog.templates.find(compatible);
               if (next) project.template = next.id;
@@ -843,7 +897,8 @@ function chooseTemplate(t) {
     project.template = t.id;
     if (project.look_customized === false) applyTemplateLook(t);
   }, false);
-  if (project.mode !== "mix" && !project.music) tabName = "music";
+  if (project.mode === "interview") tabName="interview";
+  else if (project.mode !== "mix" && !project.music) tabName = "music";
   time = 0;
   go("editor");
   playing = true;
@@ -986,7 +1041,7 @@ function editor() {
     ),
   );
   const strip = el("div", undefined, "timeline-strip");
-  selected().forEach((a, i) => {
+  (project.mode==="interview"?timeline():selected()).forEach((a, i) => {
     const clip = button(
       "",
       () => {
@@ -998,8 +1053,8 @@ function editor() {
       "timeline-clip" + (i === selectedClip ? " active" : ""),
     );
     const img = el("img");
-    img.src = mediaURL(a.thumbnail || a.proxy || a.key);
-    append(clip, img, el("span", `Scene ${i + 1}`));
+    if(a.kind!=="card")img.src = mediaURL(a.thumbnail || a.proxy || a.key);
+    append(clip, img, el("span", a.kind==="card"?"Title card":project.mode==="interview"?`Answer ${i + 1}`:`Scene ${i + 1}`));
     strip.append(clip);
   });
   tl.append(strip);
@@ -1007,7 +1062,7 @@ function editor() {
   shell.append(left);
   const panel = el("aside", undefined, "panel");
   const tabs = el("div", undefined, "tabs");
-  for (const name of ["media", "templates", "text", "music", "style"])
+  for (const name of (project.mode==="interview"?["interview","media","templates","text","music","style"]:["media","templates","text","music","style"]))
     tabs.append(
       button(
         name[0].toUpperCase() + name.slice(1),
@@ -1027,6 +1082,7 @@ function editor() {
   syncPreview();
 }
 function panelContent(body) {
+  if(tabName==="interview"){interviewControls(body);return;}
   if (tabName === "templates") {
     append(
       body,
@@ -1052,7 +1108,7 @@ function panelContent(body) {
       change(() => (project.name = v)),
     );
     const item = project.media[selectedClip];
-    if (item)
+    if (item && project.mode!=="interview")
       makeInput(
         body,
         "Scene " + (selectedClip + 1) + " caption",
@@ -1191,6 +1247,7 @@ function panelContent(body) {
     );
   styleRoot.append(styleTabs);
   body = styleGroups.theme;
+  brandControls(body);
   body.append(el("h3", "Colour theme"));
   const palettes = el("div", undefined, "palette-grid");
   catalog.palettes.forEach((p) => {
@@ -1360,7 +1417,7 @@ function panelContent(body) {
   body = styleRoot;
   body.append(el("h3", "Length", "section-head"));
   const row = el("div", undefined, "actions");
-  for (const sec of [15, 30, 60])
+  for (const sec of (project.mode==="interview"?[45,60,90]:[15,30,60]))
     row.append(
       button(
         sec + " sec",
@@ -1381,10 +1438,11 @@ function requestTimeline() {
       if (sig === JSON.stringify(project)) {
         compiledTimeline = result;
         compiledSignature = sig;
+        if($("interview-status"))$("interview-status").textContent="Preview compiled: "+result.duration.toFixed(1)+" seconds. Review every answer before export.";
         syncPreview();
       }
     } catch (e) {
-      /* Incomplete drafts stay editable; export displays validation errors. */
+      if($("interview-status"))$("interview-status").textContent="Interview preview needs attention: "+e.message;
     }
   }, 100);
 }
@@ -1499,6 +1557,7 @@ function pauseSources() {
   if (musicPlayer) musicPlayer.pause();
 }
 function drawSource(ctx, a, local, alpha = 1, offset = 0) {
+  if(a.kind==="card")return;
   const [W, H] = previewSize();
   const n = source(a);
   if (n instanceof HTMLVideoElement) {
@@ -1530,24 +1589,24 @@ function drawSource(ctx, a, local, alpha = 1, offset = 0) {
       : "none";
   ctx.drawImage(
     n,
-    (W - w * scale) / 2 + offset,
-    (H - h * scale) / 2,
+    (W - w * scale) * (a.focus_x??.5) + offset,
+    (H - h * scale) * (a.focus_y??.5),
     w * scale,
     h * scale,
   );
   ctx.restore();
 }
-function drawWords(ctx, text, y, palette) {
+function drawWords(ctx, text, y, palette, options={}) {
   if (!text) return;
   const [W, H] = previewSize();
   let size = Math.max(
     10,
-    Math.floor(Math.min(W * 0.065, H * 0.045) * (project.font_scale || 1)),
+    Math.floor(Math.min(W * 0.065, H * 0.045) * (options.font_scale??project.font_scale??1)),
   );
   let lines;
-  const weight = project.font_weight || 400;
+  const weight = options.font_weight??project.font_weight??400;
   while (true) {
-    ctx.font = `${weight} ${size}px "${fontFamily(project.font)}",sans-serif`;
+    ctx.font = `${weight} ${size}px "${fontFamily(options.font||project.font)}",sans-serif`;
     lines = [];
     let line = "";
     for (const char of text) {
@@ -1568,7 +1627,7 @@ function drawWords(ctx, text, y, palette) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const preset = project.text_preset || "label",
+  const preset = options.text_preset||project.text_preset||"label",
     pad = size * 0.45,
     lineHeight = size * 1.4;
   const widest = Math.min(
@@ -1620,13 +1679,17 @@ function drawWords(ctx, text, y, palette) {
     }
     ctx.fillStyle = palette.text;
     ctx.fillText(line, W / 2, y + i * lineHeight);
+    if(options.highlight){const matches=[...line.matchAll(/\w+/gu)];for(const match of matches)if(match[0].toLowerCase()===options.highlight.toLowerCase()){
+      const left=W/2-ctx.measureText(line).width/2+ctx.measureText(line.slice(0,match.index)).width;ctx.save();ctx.textAlign='left';ctx.fillStyle=project.caption_highlight||palette.accent;ctx.fillText(match[0],left,y+i*lineHeight);ctx.restore();
+    }}
   }
   ctx.restore();
 }
 function syncPreview() {
   const canvas = $("preview");
   if (!canvas || !project) return;
-  time = Math.max(0, Math.min(time, project.duration - 0.001));
+  const previewDuration=project.mode==="interview"&&compiledSignature===JSON.stringify(project)?compiledTimeline.duration:project.duration;
+  time = Math.max(0, Math.min(time, previewDuration - 0.001));
   loadFont(project.font);
   const [W, H] = previewSize();
   const ctx = canvas.getContext("2d");
@@ -1657,10 +1720,20 @@ function syncPreview() {
   const captionY =
     project.logo && corner.startsWith("bottom") ? H * 0.58 : H * 0.7;
   const titleY = project.logo && corner.startsWith("top") ? H * 0.24 : H * 0.15;
-  if (active[0]?.caption) drawWords(ctx, active[0].caption, captionY, palette);
-  if (time < 3) drawWords(ctx, project.title, titleY, palette);
-  if (time >= project.duration - 3)
-    drawWords(ctx, project.cta, captionY, palette);
+  const effectiveDuration=project.mode==='interview'&&compiledSignature===JSON.stringify(project)?compiledTimeline.duration:project.duration;
+  if(project.mode==='interview'&&compiledSignature===JSON.stringify(project)){
+    const captionFont=project.caption_font||project.font;loadFont(captionFont);
+    for(const overlay of compiledTimeline.tracks.text){if(time<overlay.start||time>=overlay.end)continue;
+      const pos=overlay.position;const y={question:H*.24,speaker:H*.82,caption:H*.63,poster:H*.35,endcard:H*.35,footer:H*.88}[pos]??captionY;
+      const speech=['caption','question','speaker'].includes(pos);
+      const paletteForText=speech?{...palette,text:'#ffffff',background:'#111111'}:palette;
+      drawWords(ctx,overlay.text,y,paletteForText,speech?{font:captionFont,text_preset:pos==='speaker'?'lower-third':'outline',font_weight:700,font_scale:(project.font_scale||1)*(pos==='speaker'?.65:pos==='question'?.85:1.05),highlight:overlay.highlight}:pos==='footer'?{font_scale:.65}:{});
+    }
+  }else{
+    if(active[0]?.caption)drawWords(ctx,active[0].caption,captionY,palette);
+    if(time<3)drawWords(ctx,project.title,titleY,palette);
+    if(time>=project.duration-3){drawWords(ctx,project.cta,captionY,palette);if(project.brand?.website)drawWords(ctx,project.brand.website,H*.88,palette,{font_scale:.65});}
+  }
   if (project.logo) {
     const a = asset(project.logo);
     if (a) {
@@ -1685,12 +1758,12 @@ function syncPreview() {
   ctx.fillRect(
     0,
     H - Math.max(4, H / 128),
-    W * (time / project.duration),
+    W * (time / effectiveDuration),
     Math.max(4, H / 128),
   );
-  if ($("scrub")) $("scrub").value = time;
+  if ($("scrub")) {$("scrub").max=effectiveDuration;$("scrub").value=time;}
   if ($("stamp"))
-    $("stamp").textContent = `${time.toFixed(1)} / ${project.duration}s`;
+    $("stamp").textContent = `${time.toFixed(1)} / ${effectiveDuration.toFixed(1)}s`;
   if (project.music && playing && !audition) {
     if (!musicPlayer || musicPlayer.dataset.key !== project.music) {
       musicPlayer?.pause();
@@ -1710,7 +1783,8 @@ function syncPreview() {
 function animate(now) {
   if (playing && project) {
     time += (now - lastTick) / 1000;
-    if (time >= project.duration) time = 0;
+    const limit=project.mode==="interview"&&compiledSignature===JSON.stringify(project)?compiledTimeline.duration:project.duration;
+    if(time>=limit)time=0;
     lastTick = now;
   }
   if (["editor", "export", "template-preview"].includes(screen) && project)
@@ -1751,13 +1825,14 @@ function exportScreen() {
     input.onchange = () => (consent[key] = input.checked);
     fields.append(label);
   }
+  if(project.brand?.name||project.brand?.website)check("brand","These brand details are correct for this client.");
   check(
     "media",
     "I have permission to use this media and show everyone visible.",
   );
   if (project.music) check("music", "I have permission to use this music.");
-  if (!catalog.fonts.some((f) => f.id === project.font))
-    check("font", "I have permission to use my uploaded font.");
+  if (!catalog.fonts.some((f) => f.id === project.font) || (project.caption_font&&!catalog.fonts.some(f=>f.id===project.caption_font)))
+    check("font", "I have permission to use my uploaded fonts.");
   append(
     fields,
     button(
@@ -1830,6 +1905,9 @@ function renderJobs() {
       a.href = v.src;
       a.download = (j.name || "video") + ".mp4";
       append(box, v, a);
+      if(j.timeline?.social_caption){const copy=el('textarea');copy.readOnly=true;copy.value=j.timeline.social_caption;copy.setAttribute('aria-label','Social caption from included answers');append(box,el('h3','Social caption — review before posting'),copy,button('Download social caption',()=>downloadText('social-caption.txt',j.timeline.social_caption)));}
+      if(j.timeline?.captions_srt)box.append(button('Download captions (.srt)',()=>downloadText('captions.srt',j.timeline.captions_srt)));
+      if(j.timeline?.interview)box.append(el('p','Manual transcript/timing review only. Automatic ASR and re-transcription of the finished render are still unverified.'));
     }
     if (old.has(j.id)) old.get(j.id).replaceWith(box);
     else container.append(box);

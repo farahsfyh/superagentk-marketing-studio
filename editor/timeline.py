@@ -24,6 +24,7 @@ PALETTES = [
 MODES = [
     {'id': 'mix', 'name': 'Mix & match', 'description': 'A story from your photos and clips.', 'media': ['image', 'video']},
     {'id': 'song', 'name': 'With song', 'description': 'Set the pace with your own music.', 'media': ['image', 'video']},
+    {'id':'interview','name':'Interview reel','description':'Different voices, one question at a time.','media':['video']},
     {'id': 'soft', 'name': 'Soft background music', 'description': 'Keep voices clear over a quiet music bed.', 'media': ['video']},
 ]
 
@@ -99,6 +100,12 @@ def compile_timeline(draft, assets, for_export=True):
     require(font in fonts() or (font in by_key and by_key[font]['kind'] == 'font'), 'Choose an available font.')
     logo = draft.get('logo') or None
     require(not logo or (logo in by_key and by_key[logo]['kind'] in ('logo', 'image')), 'Choose an uploaded logo.')
+    caption_font=draft.get('caption_font',font)
+    require(caption_font in fonts() or (caption_font in by_key and by_key[caption_font]['kind']=='font'),'Choose a caption font.')
+    highlight=draft.get('caption_highlight',palette['accent'])
+    require(isinstance(highlight,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',highlight),'Choose a caption highlight colour.')
+    from .branding import validate_brand
+    brand=validate_brand(draft.get('brand') or {})
     prepared_logo = by_key[logo].get('transparent_key',logo) if logo and logo_cleanup else logo
     music = draft.get('music') or None
     require(not music or (music in by_key and by_key[music]['kind'] == 'audio'), 'Choose an uploaded music track.')
@@ -138,11 +145,17 @@ def compile_timeline(draft, assets, for_export=True):
         tracks['text'].append({'text': title, 'start': 0, 'end': min(3, duration), 'position': 'title'})
     if cta:
         tracks['text'].append({'text': cta, 'start': max(0, duration - 3), 'end': duration, 'position': 'cta'})
+    if brand.get('website'):
+        tracks['text'].append({'text':brand['website'],'start':max(0,duration-3),'end':duration,'position':'footer'})
     if music:
         tracks['audio'].append({'key': music, 'start': 0, 'duration': duration, 'volume': .14 if mode == 'soft' else .65,
                                 'duck': mode == 'soft', 'loop': True})
-    return {'schema_version': 1, 'project_id': draft.get('id') or uuid.uuid4().hex, 'name': draft.get('name', '') or 'Untitled video',
+    timeline={'schema_version': 1, 'project_id': draft.get('id') or uuid.uuid4().hex, 'name': draft.get('name', '') or 'Untitled video',
             'template': recipe['id'], 'mode': mode, 'duration': duration, 'ratio': ratio, 'width': width, 'height': height,
-            'style': {'palette': palette, 'font': font, 'logo': prepared_logo, 'logo_original':logo, 'logo_size':logo_size, 'logo_opacity':logo_opacity, 'logo_corner':logo_corner,
+            'style': {'palette': palette, 'font': font, 'caption_font':caption_font, 'caption_highlight':highlight, 'brand':brand, 'logo': prepared_logo, 'logo_original':logo, 'logo_size':logo_size, 'logo_opacity':logo_opacity, 'logo_corner':logo_corner,
                       'text_style': recipe['text_style'], 'text_preset':text_preset, 'font_scale':font_scale, 'font_weight':font_weight, 'text_shadow':text_shadow},
             'tracks': tracks}
+    if mode=='interview':
+        from .interviews import build_interview
+        return build_interview(timeline,draft,by_key,for_export)
+    return timeline
