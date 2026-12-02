@@ -32,7 +32,7 @@ project without changing it; Use applies the template while retaining media and
 text. With one media item, the preview explains why there is no transition.
 
 5. Watch the live canvas preview, scrub it, add title/CTA/scene text, choose one
-   of ten colour themes and three locally installed font choices, or upload a
+   of ten colour themes and six locally installed font choices, or upload a
    font/logo/music track. Swapping templates preserves media, user text and
    source trims. Opening a template initially suggests its length; changing the
    look inside the editor keeps the current length. Undo restores prior edits.
@@ -128,3 +128,22 @@ local URLs. Examples play inline, muted and looping while visible, with native
 playback/fullscreen controls. Try on my media still opens the editable live preview.
 Private uploaded footage and rendered examples are never committed to GitHub.
 Without installed examples, the existing live-preview action remains available.
+
+## Typography, themes and logos
+
+Style now has Themes, Typography and Logo sections. Themes have labelled samples
+and optional custom panel/text/accent colours. Typography offers rounded labels,
+clean shadowed text, outlined text and lower thirds, regular/bold weight, a
+70-150% size slider and optional shadow for clean/outlined text. Recipe JSON
+contains a coordinated starting look for new edits. Explicit styling is retained
+when switching templates. All controls are saved in the draft and validated in
+the render timeline.
+
+Logo uploads receive a separate transparent PNG automatically. Cleanup flood-
+fills a uniform matte connected to the outside edge; it preserves enclosed white
+marks, existing transparency and the original uploaded file. It is conservative
+for multicolour/photo backgrounds: when no clear solid outer background is found,
+the original is retained. The checkbox restores the original background. Size,
+opacity and four-corner placement are adjustable, and text moves clear of the logo.
+Existing local logos are prepared on startup. No image-generation service or
+paid API is called by this automatic processing.

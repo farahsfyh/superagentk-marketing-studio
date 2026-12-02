@@ -17,5 +17,13 @@
   "media_slots": {
     "min": 1,
     "max": 40
+  },
+  "look_defaults": {
+    "font": "display",
+    "palette": "cobalt",
+    "text_preset": "outline",
+    "font_weight": 700,
+    "font_scale": 1,
+    "text_shadow": true
   }
 }

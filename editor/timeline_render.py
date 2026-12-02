@@ -1,11 +1,12 @@
 """Render original images, video and audio from the phase-one timeline."""
 from pathlib import Path
 
-from PIL import Image, ImageOps, ImageDraw, ImageFont
+from PIL import Image, ImageOps
 
 from .plan import require, FORMATS
-from .render import ffmpeg, probe, checksum, wrap
+from .render import ffmpeg, probe, checksum
 from .timeline import fonts
+from .styling import text_layer
 
 
 def render_timeline(timeline, store, root, quality='export'):
@@ -62,6 +63,15 @@ def render_timeline(timeline, store, root, quality='export'):
         v, a = nv, na
     ffmpeg(args + ['-filter_complex', ';'.join(filters), '-map', f'[{v}]', '-map', f'[{a}]', '-t', str(timeline['duration']),
                   '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-pix_fmt', 'yuv420p', '-c:a', 'aac', 'assembled.mp4'], root)
+    return finish_timeline(timeline, store, root, width, height)
+
+
+def finish_timeline(timeline, store, root, width=None, height=None):
+    root=Path(root).resolve()
+    if width is None or height is None:
+        info=probe(root/'assembled.mp4')
+        width,height=info['video']['width'],info['video']['height']
+    clips=sorted(timeline['tracks']['video']+timeline['tracks']['image'],key=lambda c:c['start'])
     style = timeline['style']
     font = fonts().get(style['font'], {}).get('path') or store.path(style['font'])
     args, filters, current = ['-i', 'assembled.mp4'], [], '0:v'
@@ -71,20 +81,12 @@ def render_timeline(timeline, store, root, quality='export'):
             overlays.append({'text': clip['caption'], 'start': clip['start'], 'end': clip['start'] + clip['duration'], 'position': 'caption'})
     index = 1
     for overlay in overlays:
-        top = .15 if overlay['position'] == 'title' else .7
-        png = root / f'text-{index}.png'
-        layer = Image.new('RGBA', (width, height))
-        draw = ImageDraw.Draw(layer)
-        size = int(min(width * .065, height * .045))
-        face = ImageFont.truetype(str(font), size)
-        lines = wrap(draw, overlay['text'], face, width * .82)
-        require(len(lines) <= 4, 'Shorten the title or caption to fit its safe area.')
-        for line_index, line in enumerate(lines):
-            y = int(height * top + line_index * size * 1.4)
-            line_width = draw.textlength(line, font=face)
-            draw.rectangle((width/2-line_width/2-width/30, y-size/5, width/2+line_width/2+width/30, y+size*1.2), fill=style['palette']['background'])
-            draw.text((width/2-line_width/2, y), line, font=face, fill=style['palette']['text'], anchor='lt')
-        layer.save(png)
+        corner=style.get('logo_corner','top-right')
+        title_top=.24 if style.get('logo') and corner.startswith('top') else .15
+        caption_top=.58 if style.get('logo') and corner.startswith('bottom') else .7
+        top = title_top if overlay['position']=='title' else caption_top
+        png=root/f'text-{index}.png'
+        text_layer(overlay['text'],width,height,top,font,style,png)
         args += ['-i', png.name]
         output = f'overlay{index}'
         filters.append(f"[{current}][{index}:v]overlay=enable='gte(t,{overlay['start']})*lt(t,{overlay['end']})'[{output}]")
@@ -93,9 +95,16 @@ def render_timeline(timeline, store, root, quality='export'):
     if style['logo']:
         logo = root / 'logo.png'
         with Image.open(store.path(style['logo'])) as image:
-            image.convert('RGBA').save(logo)
+            image=image.convert('RGBA')
+            image.thumbnail((max(1,int(width*style.get('logo_size',.16))),max(1,int(height*.16))),Image.Resampling.LANCZOS)
+            opacity=style.get('logo_opacity',1)
+            image.putalpha(image.getchannel('A').point(lambda a:round(a*opacity)))
+            image.save(logo)
         args += ['-i', logo.name]
-        filters += [f'[{index}:v]scale={width//5}:-1[logo]', f'[{current}][logo]overlay=W-w-{width//18}:{height//24}[branded]']
+        corner=style.get('logo_corner','top-right')
+        logo_x=str(width//18) if corner.endswith('left') else f'W-w-{width//18}'
+        logo_y=str(height//24) if corner.startswith('top') else f'H-h-{height//24}'
+        filters += [f'[{current}][{index}:v]overlay={logo_x}:{logo_y}[branded]']
         current = 'branded'
         index += 1
     accent = style['palette']['accent'].replace('#', '0x')

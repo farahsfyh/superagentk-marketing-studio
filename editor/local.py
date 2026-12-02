@@ -19,6 +19,7 @@ from .timeline import compile_timeline, recipes, fonts, MODES, PALETTES
 from .timeline_render import render_timeline
 from .render import probe, ffmpeg, checksum
 from .ingest import prepare_video
+from .branding import prepare_logo
 from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
 
@@ -52,6 +53,11 @@ class Demo:
         self.state = json.loads(self.record.read_text()) if self.record.exists() else {'assets': [], 'jobs': []}
         self.state.setdefault('projects', {})
         for asset in self.state['assets']:
+            if asset.get('kind') == 'logo' and not asset.get('transparent_key'):
+                try:
+                    asset.update(prepare_logo(self.store, asset['key']))
+                except (OSError, ValueError):
+                    asset['background_cleanup'] = 'kept-original'
             if asset.get('kind') == 'footage':
                 asset['kind'] = 'video'
             if asset.get('kind') == 'video' and 'duration' not in asset:
@@ -205,7 +211,7 @@ def handler(demo):
                 elif route.startswith('/media/'):
                     key = route[7:]
                     with demo.lock:
-                        allowed = {a[field] for a in demo.state['assets'] for field in ('key', 'proxy', 'thumbnail') if a.get(field)}
+                        allowed = {a[field] for a in demo.state['assets'] for field in ('key', 'proxy', 'thumbnail', 'transparent_key') if a.get(field)}
                         for job in demo.state['jobs']:
                             allowed.update(job.get('result', {}).get(k, '') for k in ('video_key', 'thumbnail_key'))
                         for entry in demo.state.get('template_previews', {}).values():
@@ -285,6 +291,8 @@ def handler(demo):
                             preview_key = key + '-thumb.jpg'
                             thumb.save(demo.store.path(preview_key))
                             asset.update(thumbnail=preview_key, proxy=preview_key)
+                        if kind == 'logo':
+                            asset.update(prepare_logo(demo.store, key))
                     elif kind == 'video':
                         asset.update(prepare_video(demo.store, key))
                     elif kind == 'font':

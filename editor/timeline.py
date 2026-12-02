@@ -2,6 +2,7 @@
 import copy
 import json
 import math
+import re
 import uuid
 from pathlib import Path
 
@@ -37,6 +38,9 @@ def fonts():
         ('clean', 'Clean sans', ['C:/Windows/Fonts/arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']),
         ('editorial', 'Editorial serif', ['C:/Windows/Fonts/georgia.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf']),
         ('friendly', 'Friendly sans', ['C:/Windows/Fonts/verdana.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf']),
+        ('modern', 'Modern sans', ['C:/Windows/Fonts/segoeui.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf']),
+        ('classic', 'Classic serif', ['C:/Windows/Fonts/times.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf']),
+        ('display', 'Display bold', ['C:/Windows/Fonts/ariblk.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']),
     ]
     return {key: {'id': key, 'name': name, 'path': next((Path(p) for p in paths if Path(p).is_file()), None)}
             for key, name, paths in candidates if any(Path(p).is_file() for p in paths)}
@@ -67,10 +71,35 @@ def compile_timeline(draft, assets, for_export=True):
     width, height = FORMATS[ratio]
     palette = next((p for p in PALETTES if p['id'] == draft.get('palette', 'midnight')), None)
     require(palette is not None, 'Choose a colour theme.')
+    palette = copy.deepcopy(palette)
+    custom = draft.get('custom_palette')
+    if custom is not None:
+        require(isinstance(custom,dict), 'Invalid custom colours.')
+        for field in ('background','text','accent'):
+            require(isinstance(custom.get(field),str) and re.fullmatch(r'#[0-9a-fA-F]{6}',custom[field]), 'Use six-digit hex colours.')
+            palette[field]=custom[field]
+        palette['name']='Custom colours'
+    text_preset=draft.get('text_preset','label')
+    require(text_preset in ('label','clean','outline','lower-third'), 'Choose a text style.')
+    font_scale=draft.get('font_scale',1)
+    require(finite(font_scale) and .7<=font_scale<=1.5, 'Text size must be 70 to 150 percent.')
+    font_weight=draft.get('font_weight',400)
+    require(type(font_weight) is int and font_weight in (400,700), 'Choose regular or bold text.')
+    text_shadow=draft.get('text_shadow',True)
+    require(type(text_shadow) is bool, 'Invalid text shadow setting.')
+    logo_size=draft.get('logo_size',.16)
+    logo_opacity=draft.get('logo_opacity',1)
+    logo_corner=draft.get('logo_corner','top-right')
+    logo_cleanup=draft.get('logo_remove_background',True)
+    require(finite(logo_size) and .08<=logo_size<=.3, 'Logo size must be 8 to 30 percent.')
+    require(finite(logo_opacity) and .2<=logo_opacity<=1, 'Logo opacity must be 20 to 100 percent.')
+    require(logo_corner in ('top-left','top-right','bottom-left','bottom-right'), 'Choose a logo corner.')
+    require(type(logo_cleanup) is bool, 'Invalid logo background setting.')
     font = draft.get('font', 'clean')
     require(font in fonts() or (font in by_key and by_key[font]['kind'] == 'font'), 'Choose an available font.')
     logo = draft.get('logo') or None
     require(not logo or (logo in by_key and by_key[logo]['kind'] in ('logo', 'image')), 'Choose an uploaded logo.')
+    prepared_logo = by_key[logo].get('transparent_key',logo) if logo and logo_cleanup else logo
     music = draft.get('music') or None
     require(not music or (music in by_key and by_key[music]['kind'] == 'audio'), 'Choose an uploaded music track.')
     require(not for_export or mode not in ('song', 'soft') or music, 'Add a music track to use this mode.')
@@ -114,5 +143,6 @@ def compile_timeline(draft, assets, for_export=True):
                                 'duck': mode == 'soft', 'loop': True})
     return {'schema_version': 1, 'project_id': draft.get('id') or uuid.uuid4().hex, 'name': draft.get('name', '') or 'Untitled video',
             'template': recipe['id'], 'mode': mode, 'duration': duration, 'ratio': ratio, 'width': width, 'height': height,
-            'style': {'palette': palette, 'font': font, 'logo': logo, 'text_style': recipe['text_style']},
+            'style': {'palette': palette, 'font': font, 'logo': prepared_logo, 'logo_original':logo, 'logo_size':logo_size, 'logo_opacity':logo_opacity, 'logo_corner':logo_corner,
+                      'text_style': recipe['text_style'], 'text_preset':text_preset, 'font_scale':font_scale, 'font_weight':font_weight, 'text_shadow':text_shadow},
             'tracks': tracks}

@@ -17,6 +17,7 @@ let compiledTimeline = null,
   compiledSignature = "",
   timelineTimer;
 let audition = null;
+let styleSection = "theme";
 let uploadReport = null,
   uploadBusy = false;
 const cache = new Map(),
@@ -71,6 +72,77 @@ const RATIOS = [
   { id: "1:1", name: "Square", width: 1080, height: 1080 },
   { id: "16:9", name: "Landscape", width: 1920, height: 1080 },
 ];
+function currentPalette() {
+  const base =
+    catalog.palettes.find((p) => p.id === project?.palette) ||
+    catalog.palettes[0];
+  return { ...base, ...(project?.custom_palette || {}) };
+}
+function textStyleControls(body) {
+  body.append(el("h3", "Text style", "section-head"));
+  const choices = el("div", undefined, "text-style-grid");
+  for (const [id, name] of [
+    ["label", "Rounded label"],
+    ["clean", "Clean + shadow"],
+    ["outline", "Outlined"],
+    ["lower-third", "Lower third"],
+  ]) {
+    const b = button(
+      "",
+      () => styleChange(() => (project.text_preset = id), true),
+      "text-style-choice" +
+        ((project.text_preset || "label") === id ? " selected" : ""),
+    );
+    const sample = el("span", "Your story", "style-sample " + id);
+    const palette = currentPalette();
+    sample.style.setProperty("--sample-bg", palette.background);
+    sample.style.setProperty("--sample-text", palette.text);
+    sample.style.setProperty("--sample-accent", palette.accent);
+    append(b, sample, el("small", name));
+    choices.append(b);
+  }
+  body.append(choices);
+  const row = el("div", undefined, "actions");
+  for (const [weight, name] of [
+    [400, "Regular"],
+    [700, "Bold"],
+  ])
+    row.append(
+      button(
+        name,
+        () => styleChange(() => (project.font_weight = weight), true),
+        (project.font_weight || 400) === weight ? "primary small" : "small",
+      ),
+    );
+  body.append(row);
+  const sizeText = el(
+    "small",
+    Math.round((project.font_scale || 1) * 100) + "%",
+  );
+  const size = makeInput(
+    body,
+    "Text size",
+    project.font_scale || 1,
+    (value) =>
+      styleChange(() => {
+        project.font_scale = Number(value);
+        sizeText.textContent = Math.round(Number(value) * 100) + "%";
+      }),
+    "range",
+  );
+  size.min = 0.7;
+  size.max = 1.5;
+  size.step = 0.05;
+  body.append(sizeText);
+  const shadow = el("label", undefined, "check");
+  const check = el("input");
+  check.type = "checkbox";
+  check.checked = project.text_shadow !== false;
+  check.onchange = () =>
+    styleChange(() => (project.text_shadow = check.checked));
+  append(shadow, check, el("span", "Soft shadow (clean / outline)"));
+  body.append(shadow);
+}
 function ratioInfo() {
   return RATIOS.find((r) => r.id === (project?.ratio || "9:16")) || RATIOS[0];
 }
@@ -153,6 +225,30 @@ async function save(notify = true) {
     toast(e.message);
   }
 }
+function applyTemplateLook(t) {
+  const defaults = t.look_defaults || {};
+  for (const field of [
+    "font",
+    "palette",
+    "text_preset",
+    "font_weight",
+    "font_scale",
+    "text_shadow",
+  ])
+    if (defaults[field] !== undefined) project[field] = defaults[field];
+  if (
+    !catalog.fonts.some((f) => f.id === project.font) &&
+    !state.assets.some((a) => a.key === project.font)
+  )
+    project.font = catalog.fonts[0]?.id || "";
+  project.custom_palette = null;
+}
+function styleChange(update, rerender = false) {
+  change(() => {
+    update();
+    project.look_customized = true;
+  }, rerender);
+}
 function fresh() {
   project = {
     id: crypto.randomUUID().replaceAll("-", ""),
@@ -169,6 +265,8 @@ function fresh() {
     title: "",
     cta: "",
   };
+  project.look_customized = false;
+  applyTemplateLook(catalog.templates.find((t) => t.id === project.template));
   history = [];
   time = 0;
   selectedClip = 0;
@@ -191,6 +289,7 @@ function newVideo(template) {
   if (template) {
     project.template = template.id;
     project.duration = template.duration;
+    applyTemplateLook(template);
   }
   go("upload");
 }
@@ -289,6 +388,7 @@ function templateCard(t, index, choose, mini = false) {
     const visibility = new IntersectionObserver(
       (entries) => {
         if (!video.isConnected) {
+          video.pause();
           visibility.disconnect();
           return;
         }
@@ -383,6 +483,15 @@ function startTemplatePreview(t, choose) {
     })),
     duration: t.duration,
     ratio: audition.project?.ratio || "9:16",
+    custom_palette: audition.project?.custom_palette || null,
+    font_scale: audition.project?.font_scale || 1,
+    font_weight: audition.project?.font_weight || 400,
+    text_preset: audition.project?.text_preset || "label",
+    text_shadow: audition.project?.text_shadow !== false,
+    logo_size: audition.project?.logo_size || 0.16,
+    logo_opacity: audition.project?.logo_opacity || 1,
+    logo_corner: audition.project?.logo_corner || "top-right",
+    logo_remove_background: audition.project?.logo_remove_background !== false,
     palette: audition.project?.palette || "midnight",
     font: audition.project?.font || catalog.fonts[0]?.id,
     logo: audition.project?.logo || null,
@@ -731,8 +840,8 @@ function modeScreen() {
 }
 function chooseTemplate(t) {
   change(() => {
-    project.template =
-      t.id; /* media, trims and user text deliberately stay intact */
+    project.template = t.id;
+    if (project.look_customized === false) applyTemplateLook(t);
   }, false);
   if (project.mode !== "mix" && !project.music) tabName = "music";
   time = 0;
@@ -827,6 +936,7 @@ function makeInput(parent, label, value, oninput, type = "text") {
   const wrap = el("label", label);
   const input = el("input");
   input.type = type;
+  if (type === "range") input.step = "any";
   input.value = value ?? "";
   input.oninput = () => {
     oninput(type === "number" ? Number(input.value) : input.value);
@@ -1061,12 +1171,36 @@ function panelContent(body) {
     el("h3", "Make it feel like you"),
     el("p", "One tap changes the look, not your story."),
   );
+  const styleRoot = body;
+  const styleGroups = { theme: el("div"), type: el("div"), logo: el("div") };
+  const styleTabs = el("div", undefined, "style-sections");
+  for (const [key, name] of [
+    ["theme", "Themes"],
+    ["type", "Typography"],
+    ["logo", "Logo"],
+  ])
+    styleTabs.append(
+      button(
+        name,
+        () => {
+          styleSection = key;
+          render();
+        },
+        styleSection === key ? "primary small" : "small",
+      ),
+    );
+  styleRoot.append(styleTabs);
+  body = styleGroups.theme;
   body.append(el("h3", "Colour theme"));
   const palettes = el("div", undefined, "palette-grid");
   catalog.palettes.forEach((p) => {
     const b = button(
       "",
-      () => change(() => (project.palette = p.id), true),
+      () =>
+        styleChange(() => {
+          project.palette = p.id;
+          project.custom_palette = null;
+        }, true),
       "palette" + (project.palette === p.id ? " selected" : ""),
     );
     b.title = p.name;
@@ -1077,10 +1211,49 @@ function panelContent(body) {
       i.style.background = c;
       sw.append(i);
     }
-    b.append(sw);
+    const sample = el("span", "Your story", "theme-text-sample");
+    sample.style.background = p.background;
+    sample.style.color = p.text;
+    sample.style.borderBottom = "3px solid " + p.accent;
+    append(b, sw, el("strong", p.name), sample);
     palettes.append(b);
   });
-  body.append(palettes, el("h3", "Font"));
+  body.append(palettes);
+  const custom = el("div", undefined, "custom-colours");
+  for (const [field, name] of [
+    ["background", "Panel"],
+    ["text", "Text"],
+    ["accent", "Accent"],
+  ]) {
+    makeInput(
+      custom,
+      name,
+      currentPalette()[field],
+      (value) =>
+        styleChange(() => {
+          const p = currentPalette();
+          project.custom_palette = {
+            background: p.background,
+            text: p.text,
+            accent: p.accent,
+            [field]: value,
+          };
+        }),
+      "color",
+    );
+  }
+  body.append(
+    custom,
+    button(
+      "Reset theme colours",
+      () => styleChange(() => (project.custom_palette = null), true),
+      "quiet small",
+    ),
+  );
+  body = styleGroups.type;
+  textStyleControls(body);
+  body.append(el("h3", "Font", "section-head"));
+
   const fontChoices = [
     ...catalog.fonts,
     ...state.assets
@@ -1091,7 +1264,7 @@ function panelContent(body) {
     loadFont(f.id);
     const b = button(
       "",
-      () => change(() => (project.font = f.id), true),
+      () => styleChange(() => (project.font = f.id), true),
       "font-card" + (project.font === f.id ? " selected" : ""),
     );
     b.style.fontFamily = fontFamily(f.id);
@@ -1101,22 +1274,90 @@ function panelContent(body) {
   body.append(
     button("Upload your font", () => $("font-upload").click(), "small"),
   );
+  body = styleGroups.logo;
   body.append(
     el("h3", "Logo", "section-head"),
     button("Upload a logo", () => $("logo-upload").click(), "small"),
     button("No logo", () => change(() => (project.logo = null), true), "quiet"),
   );
+  const cleanLabel = el("label", undefined, "check");
+  const clean = el("input");
+  clean.type = "checkbox";
+  clean.checked = project.logo_remove_background !== false;
+  clean.onchange = () =>
+    change(() => (project.logo_remove_background = clean.checked), true);
+  append(cleanLabel, clean, el("span", "Remove logo background automatically"));
+  body.append(cleanLabel);
+  body.append(
+    el(
+      "p",
+      "Removes a solid outer background and keeps the original artwork. Transparent areas and enclosed white details are preserved.",
+      "muted-note",
+    ),
+  );
   state.assets
     .filter((a) => a.kind === "logo")
-    .forEach((a) =>
-      body.append(
-        button(
-          (project.logo === a.key ? "✓ " : "") + a.name,
-          () => change(() => (project.logo = a.key), true),
-          "font-card",
-        ),
-      ),
+    .forEach((a) => {
+      const b = button(
+        "",
+        () => change(() => (project.logo = a.key), true),
+        "logo-choice" + (project.logo === a.key ? " selected" : ""),
+      );
+      const img = el("img");
+      img.src = mediaURL(
+        project.logo_remove_background !== false && a.transparent_key
+          ? a.transparent_key
+          : a.key,
+      );
+      img.alt = a.name;
+      append(b, img, el("span", a.name));
+      if (a.background_cleanup === "kept-original")
+        b.append(
+          el("small", "No clear outer background found; original kept."),
+        );
+      body.append(b);
+    });
+  if (project.logo) {
+    const size = makeInput(
+      body,
+      "Logo size",
+      project.logo_size || 0.16,
+      (v) => change(() => (project.logo_size = Number(v))),
+      "range",
     );
+    size.min = 0.08;
+    size.max = 0.3;
+    size.step = 0.01;
+    const opacity = makeInput(
+      body,
+      "Logo opacity",
+      project.logo_opacity || 1,
+      (v) => change(() => (project.logo_opacity = Number(v))),
+      "range",
+    );
+    opacity.min = 0.2;
+    opacity.max = 1;
+    opacity.step = 0.05;
+    const corners = el("div", undefined, "logo-corners");
+    for (const corner of [
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+    ])
+      corners.append(
+        button(
+          corner.replace("-", " "),
+          () => change(() => (project.logo_corner = corner), true),
+          (project.logo_corner || "top-right") === corner
+            ? "primary small"
+            : "small",
+        ),
+      );
+    body.append(corners);
+  }
+  styleRoot.append(styleGroups[styleSection]);
+  body = styleRoot;
   body.append(el("h3", "Length", "section-head"));
   const row = el("div", undefined, "actions");
   for (const sec of [15, 30, 60])
@@ -1230,7 +1471,13 @@ function loadFont(id) {
     });
 }
 function source(a) {
-  if (cache.has(a.key)) return cache.get(a.key);
+  const key =
+    a.kind === "logo" &&
+    project.logo_remove_background !== false &&
+    a.transparent_key
+      ? a.transparent_key
+      : a.key;
+  if (cache.has(key)) return cache.get(key);
   let n;
   if (a.kind === "video") {
     n = document.createElement("video");
@@ -1241,10 +1488,10 @@ function source(a) {
     n.onloadeddata = syncPreview;
   } else {
     n = new Image();
-    n.src = mediaURL(a.kind === "logo" ? a.key : a.proxy || a.key);
+    n.src = mediaURL(a.kind === "logo" ? key : a.proxy || a.key);
     n.onload = syncPreview;
   }
-  cache.set(a.key, n);
+  cache.set(key, n);
   return n;
 }
 function pauseSources() {
@@ -1293,31 +1540,87 @@ function drawSource(ctx, a, local, alpha = 1, offset = 0) {
 function drawWords(ctx, text, y, palette) {
   if (!text) return;
   const [W, H] = previewSize();
-  const size = Math.floor(Math.min(W * 0.065, H * 0.045));
+  let size = Math.max(
+    10,
+    Math.floor(Math.min(W * 0.065, H * 0.045) * (project.font_scale || 1)),
+  );
+  let lines;
+  const weight = project.font_weight || 400;
+  while (true) {
+    ctx.font = `${weight} ${size}px "${fontFamily(project.font)}",sans-serif`;
+    lines = [];
+    let line = "";
+    for (const char of text) {
+      if (line && ctx.measureText(line + char).width > W * 0.8) {
+        lines.push(line);
+        line = "";
+      }
+      line += char;
+    }
+    if (line) lines.push(line);
+    if (
+      (lines.length <= 4 && lines.length * size * 1.4 <= H * 0.22) ||
+      size <= 10
+    )
+      break;
+    size--;
+  }
   ctx.save();
-  ctx.font = `${size}px "${fontFamily(project.font)}",sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  let lines = [],
-    line = "";
-  for (const char of text) {
-    if (ctx.measureText(line + char).width > W * 0.82) {
-      lines.push(line);
-      line = "";
-    }
-    line += char;
-  }
-  if (line) lines.push(line);
-  lines.slice(0, 4).forEach((line, i) => {
-    const yy = y + i * size * 1.4,
-      w = ctx.measureText(line).width;
+  const preset = project.text_preset || "label",
+    pad = size * 0.45,
+    lineHeight = size * 1.4;
+  const widest = Math.min(
+    W * 0.9,
+    Math.max(...lines.map((line) => ctx.measureText(line).width)) + pad * 2,
+  );
+  let x = (W - widest) / 2;
+  if (preset === "label" || preset === "lower-third") {
+    const boxWidth = preset === "lower-third" ? W * 0.84 : widest;
+    if (preset === "lower-third") x = W * 0.08;
     ctx.fillStyle = palette.background;
-    ctx.globalAlpha = 0.92;
-    ctx.fillRect(W / 2 - w / 2 - W / 30, yy - size / 5, w + W / 15, size * 1.4);
-    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.roundRect(
+      x,
+      y - pad / 2,
+      boxWidth,
+      lines.length * lineHeight + pad,
+      preset === "label" ? size * 0.28 : size * 0.18,
+    );
+    ctx.fill();
+    ctx.fillStyle = palette.accent;
+    if (preset === "lower-third")
+      ctx.fillRect(
+        x,
+        y - pad / 2,
+        Math.max(3, W * 0.012),
+        lines.length * lineHeight + pad,
+      );
+    else
+      ctx.fillRect(
+        x + pad,
+        y - pad / 2,
+        boxWidth - pad * 2,
+        Math.max(2, size * 0.08),
+      );
+  }
+  if (project.text_shadow !== false && ["clean", "outline"].includes(preset)) {
+    ctx.shadowColor = "#0009";
+    ctx.shadowBlur = Math.max(1, size * 0.08);
+    ctx.shadowOffsetX = size * 0.06;
+    ctx.shadowOffsetY = size * 0.08;
+  }
+  for (const [i, line] of lines.entries()) {
+    if (preset === "outline") {
+      ctx.strokeStyle = palette.background;
+      ctx.lineWidth = Math.max(2, size * 0.18);
+      ctx.lineJoin = "round";
+      ctx.strokeText(line, W / 2, y + i * lineHeight);
+    }
     ctx.fillStyle = palette.text;
-    ctx.fillText(line, W / 2, yy);
-  });
+    ctx.fillText(line, W / 2, y + i * lineHeight);
+  }
   ctx.restore();
 }
 function syncPreview() {
@@ -1327,9 +1630,7 @@ function syncPreview() {
   loadFont(project.font);
   const [W, H] = previewSize();
   const ctx = canvas.getContext("2d");
-  const palette =
-    catalog.palettes.find((p) => p.id === project.palette) ||
-    catalog.palettes[0];
+  const palette = currentPalette();
   ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, W, H);
   const clips = timeline();
@@ -1352,18 +1653,31 @@ function syncPreview() {
       slide ? W * (1 - progress) : 0,
     );
   });
-  if (active[0]?.caption) drawWords(ctx, active[0].caption, H * 0.7, palette);
-  if (time < 3) drawWords(ctx, project.title, H * 0.15, palette);
+  const corner = project.logo_corner || "top-right";
+  const captionY =
+    project.logo && corner.startsWith("bottom") ? H * 0.58 : H * 0.7;
+  const titleY = project.logo && corner.startsWith("top") ? H * 0.24 : H * 0.15;
+  if (active[0]?.caption) drawWords(ctx, active[0].caption, captionY, palette);
+  if (time < 3) drawWords(ctx, project.title, titleY, palette);
   if (time >= project.duration - 3)
-    drawWords(ctx, project.cta, H * 0.7, palette);
+    drawWords(ctx, project.cta, captionY, palette);
   if (project.logo) {
     const a = asset(project.logo);
     if (a) {
       const logo = source(a);
       if (logo.complete && logo.naturalWidth) {
-        const w = W / 5,
-          h = (w * logo.naturalHeight) / logo.naturalWidth;
-        ctx.drawImage(logo, W - w - W / 18, H / 24, w, h);
+        const scale = Math.min(
+          (W * (project.logo_size || 0.16)) / logo.naturalWidth,
+          (H * 0.16) / logo.naturalHeight,
+        );
+        const w = logo.naturalWidth * scale,
+          h = logo.naturalHeight * scale;
+        const x = corner.endsWith("left") ? W / 18 : W - w - W / 18,
+          y = corner.startsWith("top") ? H / 24 : H - h - H / 24;
+        ctx.save();
+        ctx.globalAlpha = project.logo_opacity || 1;
+        ctx.drawImage(logo, x, y, w, h);
+        ctx.restore();
       }
     }
   }

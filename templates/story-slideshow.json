@@ -17,5 +17,13 @@
   "media_slots": {
     "min": 1,
     "max": 40
+  },
+  "look_defaults": {
+    "font": "editorial",
+    "palette": "paper",
+    "text_preset": "label",
+    "font_weight": 400,
+    "font_scale": 1,
+    "text_shadow": true
   }
 }
