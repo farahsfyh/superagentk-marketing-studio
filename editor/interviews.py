@@ -1,6 +1,7 @@
 """Reviewed transcript -> question-led interview edit, without invented speech."""
 import re
 from .plan import require
+from .transcription import spoken_tokens
 
 
 def text(value, label, maximum=160):
@@ -15,8 +16,8 @@ def seconds(value, label):
 
 
 def parse_captions(value, transcript, duration):
-    require(isinstance(value,str) and len(value)<=12000,'Caption rows must be text.')
-    words=' '+' '.join(re.findall(r'\w+',transcript.casefold()))+' '
+    require(isinstance(value,str) and len(value)<=200000,'Caption rows must be text.')
+    words=' '+' '.join(spoken_tokens(transcript))+' '
     result=[]
     for line in value.splitlines():
         if not line.strip():continue
@@ -27,8 +28,9 @@ def parse_captions(value, transcript, duration):
         seconds(start,'caption start');seconds(end,'caption end')
         require(0<=start<end<=duration+.001,'Caption times must fit inside the answer, relative to speech start.')
         phrase=text(pieces[2],'caption',80)
-        tokens=re.findall(r'\w+',phrase.casefold())
-        require(1<=len(tokens)<=4,'Use one to four spoken words per caption row.')
+        tokens=spoken_tokens(phrase)
+        limit=24 if re.search(r'[\u3400-\u9fff]',phrase) else 4
+        require(1<=len(tokens)<=limit,'Use up to four spoken words or 24 Chinese characters per caption row.')
         require(' '+' '.join(tokens)+' ' in words,'Caption words must occur in the reviewed transcript.')
         require(not result or start>=result[-1]['end'],'Caption rows must be in order without overlap.')
         keyword=pieces[3] if len(pieces)==4 else ''
@@ -56,6 +58,8 @@ def build_interview(timeline, draft, by_key, for_export):
         require(answer.get('question') in question_map,'Assign every answer to a question.')
         start=seconds(answer.get('in'),'speech start');end=seconds(answer.get('out'),'speech end')
         require(0<=start<end<=source['duration']+.001,'Speech boundaries must fit the source clip.')
+        from .transcription import validate_source
+        validate_source(answer,key,start,end)
         transcript=text(answer.get('transcript',''),'transcript',2000)
         role=text(answer.get('role',''),'speaker role',100)
         name=text(answer.get('name',''),'speaker name',100)
@@ -110,7 +114,7 @@ def build_interview(timeline, draft, by_key, for_export):
     brand=draft.get('brand') or {}
     if brand.get('website'):overlays.append({'text':brand['website'],'start':max(0,cursor-3),'end':cursor,'position':'footer'})
     timeline.update(duration=round(cursor,6),interview=True,attribution='names-and-roles' if show_names else 'roles-only',
-                    verification={'transcripts':'user-reviewed' if all(a.get('reviewed') is True for a in validated) else 'pending-review','caption_timing':'manual','automatic_asr':False,'render_retranscription':False})
+                    verification={'transcripts':'user-reviewed' if all(a.get('reviewed') is True for a in validated) else 'pending-review','caption_timing':'user-reviewed' if for_export else 'pending-review','automatic_asr':any(a.get('transcription_source',{}).get('engine')=='faster-whisper' for a in validated),'render_retranscription':False})
     timeline['tracks']['video']=clips;timeline['tracks']['image']=cards;timeline['tracks']['text']=overlays
     for track in timeline['tracks']['audio']:track.update(duration=cursor,volume=.14,duck=True)
     caption_rows=sorted((o for o in overlays if o['position']=='caption'),key=lambda o:o['start'])

@@ -25,7 +25,7 @@ def prepare_video(store, key):
         require(normalized['audio'] == info['audio'], 'HDR conversion changed the source audio tracks.')
         metadata.update(render_key=normalized_key, hdr_normalized=True)
     preview_key, thumb_key = key + '-preview.mp4', key + '-thumb.jpg'
-    ffmpeg(['-i', str(source), '-vf', 'scale=360:640:force_original_aspect_ratio=decrease',
+    ffmpeg(['-i', str(source), '-vf', 'scale=360:640:force_original_aspect_ratio=decrease:force_divisible_by=2',
             '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-crf', '28', '-c:a', 'aac',
             '-movflags', '+faststart', str(store.path(preview_key))], original.parent)
     ffmpeg(['-i', str(store.path(preview_key)), '-frames:v', '1', str(store.path(thumb_key))], original.parent)

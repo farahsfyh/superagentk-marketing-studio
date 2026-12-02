@@ -159,13 +159,81 @@ function brandControls(body){
   select.onchange=()=>styleChange(()=>project.caption_font=select.value);wrap.append(select);body.append(wrap);
   makeInput(body,'Caption keyword highlight',project.caption_highlight||currentPalette().accent,value=>styleChange(()=>project.caption_highlight=value),'color');
 }
+
+function cueRows(cues){return cues.map(c=>`${Number(c.start).toFixed(3)} | ${Number(c.end).toFixed(3)} | ${c.text}`).join('\n');}
+function resetTranscriptReview(target){target.reviewed=false;document.querySelectorAll('[data-transcript-review]').forEach(input=>{if(input.reviewTarget===target)input.checked=false;});}
+function updateTranscriptText(target){target.transcript=target.cues.map(c=>c.text).join(' ');target.captions=cueRows(target.cues);resetTranscriptReview(target);}
+function cueEditor(body,target){
+  body.append(el('p','Correct the recognised words below. Use up to four words (or 24 Chinese characters) per row. Text and timing edits update captions too. Timings are relative to the selected speech start.'));
+  for(const [i,cue] of target.cues.entries()){
+    const row=el('div',undefined,'transcript-cue');
+    markRequired(makeInput(row,'Start '+(i+1),cue.start,v=>change(()=>{cue.start=v;updateTranscriptText(target);}),'number')).step=.01;
+    markRequired(makeInput(row,'End '+(i+1),cue.end,v=>change(()=>{cue.end=v;updateTranscriptText(target);}),'number')).step=.01;
+    const label=el('label','Transcript / caption '+(i+1));const area=el('textarea');area.value=cue.text;
+    area.oninput=()=>change(()=>{cue.text=area.value;updateTranscriptText(target);});label.append(area);markRequired(area);row.append(label);
+    row.append(button('Delete row',()=>change(()=>{target.cues.splice(i,1);updateTranscriptText(target);},true),'small'));body.append(row);
+  }
+  body.append(button('Add transcript row',()=>change(()=>{const end=target.cues.at(-1)?.end||0;target.cues.push({start:end,end:end+.5,text:''});updateTranscriptText(target);},true),'small'));
+}
+function transcriptionControls(body,target,key,start,end){
+  const languageLabel=el('label','Spoken language');const language=el('select');
+  for(const [value,name] of Object.entries(catalog.transcription_languages||{ms:'Malay',en:'English',zh:'Chinese (Mandarin)'})){const option=el('option',name);option.value=value;language.append(option);}
+  language.value=target.transcription_language||'ms';language.onchange=()=>change(()=>target.transcription_language=language.value);
+  languageLabel.append(language);markRequired(language);body.append(languageLabel);
+  body.append(button(target.transcription_job?'Transcribe again':'Transcribe speech',async()=>{
+    try{const job=await api('/api/transcriptions',{key:target.key||key,language:target.transcription_language||'ms',in:target.in,out:target.out});
+      state.transcriptions||={};state.transcriptions[job.id]=job;change(()=>target.transcription_job=job.id,true);
+    }catch(e){toast(e.message);}
+  },'small'));
+  const box=el('div',undefined,'transcription-progress');box.dataset.transcriptionJob=target.transcription_job||'';
+  const refresh=()=>{
+    const job=state.transcriptions?.[target.transcription_job];const signature=JSON.stringify([job?.status,job?.error]);
+    if(box.dataset.statusSignature===signature)return;box.dataset.statusSignature=signature;box.replaceChildren();
+    if(!job)return;
+    const labels={queued:'Queued for transcription',extracting:'Preparing original audio…',loading_model:'Loading the speech model. The first download can take a few minutes…',transcribing:'Recognising speech and word timings…',ready:'Transcript ready. Review and apply it below.',failed:job.error||'Transcription failed. Retry or edit manually.'};
+    const status=el('p',labels[job.status]||job.status);status.setAttribute('role','status');box.append(status);
+    if(job.status==='ready'){
+      box.append(el('p',job.result.text));
+      box.append(button('Use this transcript and captions',()=>{
+        if(job.key!==(target.key||key)||job.in!==target.in||job.out!==target.out)return toast('The selected source or speech range changed. Transcribe this range again.');
+        change(()=>{if(job.language==='zh'&&catalog.fonts.some(f=>f.id==='cjk'))project.caption_font='cjk';target.cues=structuredClone(job.result.cues);target.transcript=job.result.text;target.captions=job.result.captions;target.reviewed=false;
+          target.transcription_source={job_id:job.id,key:job.key,in:job.in,out:job.out,language:job.language,engine:job.result.engine};},true);
+      },'primary'));
+      box.append(el('small','Applying replaces the current transcript and captions. Undo restores your previous edit.'));
+    }
+  };
+  box.refreshTranscription=refresh;refresh();body.append(box);
+}
+function transcriptPanel(body){
+  body.append(el('h3','Transcription'),el('p','Choose the spoken language, generate a transcript, then correct the words and timings. Audio is processed locally. Chinese means Mandarin; this does not translate speech.'));
+  project.transcripts||={};
+  const videos=[...new Map(selected().filter(a=>a.kind==='video'&&a.audio).map(a=>[a.key,a])).values()];
+  if(!videos.length){body.append(el('p','Add a video with speech to transcribe it.'));return;}
+  for(const video of videos){
+    const box=el('section',undefined,'interview-answer');box.append(el('h3',video.name));
+    const target=project.transcripts[video.key]||={in:0,out:Math.min(900,video.duration),cues:[],reviewed:false};
+    makeInput(box,'Speech start (source seconds)',target.in,v=>change(()=>{target.in=v;resetTranscriptReview(target);}),'number').step=.01;
+    makeInput(box,'Speech end (source seconds)',target.out,v=>change(()=>{target.out=v;resetTranscriptReview(target);}),'number').step=.01;
+    transcriptionControls(box,target,video.key,target.in,target.out);
+    cueEditor(box,target);
+    if(target.cues.length){
+      const label=el('label',undefined,'check'),check=el('input');check.type='checkbox';check.checked=target.enabled===true;
+      check.onchange=()=>change(()=>target.enabled=check.checked);append(label,check,el('span','Show these captions in this video'));box.append(label);
+      const review=el('label',undefined,'check'),verified=el('input');verified.type='checkbox';verified.checked=target.reviewed===true;verified.dataset.transcriptReview='1';verified.reviewTarget=target;
+      verified.onchange=()=>change(()=>target.reviewed=verified.checked);append(review,verified,el('span','I reviewed the words and caption timings'));box.append(review);
+    }
+    if(target.transcript)box.append(button('Download transcript',()=>downloadText('transcript.txt',target.transcript),'small'));
+    body.append(box);
+  }
+}
+
 function markRequired(input){input.required=true;input.setAttribute('aria-required','true');input.parentElement.insertBefore(el('span',' *','required-marker'),input);return input;}
 function interviewControls(body){
   project.interview||={questions:[],answers:[],subtitles:true,show_names:false};const edit=project.interview;
   const status=el('p','Add questions and complete answers to compile the interview preview.','interview-status');status.id='interview-status';body.append(status);
-  body.append(el('h3','Paper edit: question by question'),el('p','Use reviewed transcripts to choose complete answers. Automatic ASR and final re-transcription are not connected yet. No speech or identity is inferred.'));
-  function check(parent,label,value,update){const wrap=el('label',undefined,'check'),input=el('input');input.type='checkbox';input.checked=value;input.onchange=()=>change(()=>update(input.checked));append(wrap,input,el('span',label));parent.append(wrap);}
-  check(body,'Include manually timed captions',edit.subtitles!==false,v=>edit.subtitles=v);
+  body.append(el('h3','Paper edit: question by question'),el('p','Use reviewed transcripts to choose complete answers. Generate speech transcripts below or enter them manually. Review the words and timing; final-render re-transcription remains pending. Speaker identity is never inferred.'));
+  function check(parent,label,value,update){const wrap=el('label',undefined,'check'),input=el('input');input.type='checkbox';input.checked=value;input.onchange=()=>change(()=>update(input.checked));append(wrap,input,el('span',label));parent.append(wrap);return input;}
+  check(body,'Include captions (review recognised or manual timing)',edit.subtitles!==false,v=>edit.subtitles=v);
   check(body,'Show names only if every name is confirmed; otherwise roles only',edit.show_names===true,v=>edit.show_names=v);
   for(const [index,q] of edit.questions.entries()){
     const row=el('div',undefined,'interview-question');const questionInput=makeInput(row,'Question '+(index+1),q.text,v=>change(()=>q.text=v));markRequired(questionInput);
@@ -174,7 +242,8 @@ function interviewControls(body){
   body.append(button('Add question',()=>change(()=>edit.questions.push({id:crypto.randomUUID(),text:''}),true),'small'));
   for(const [index,answer] of edit.answers.entries()){
     const box=el('div',undefined,'interview-answer');box.append(el('h3','Answer '+(index+1)));
-    function update(field,value){change(()=>{answer[field]=value;answer.reviewed=false;});}
+    transcriptionControls(box,answer,answer.key,answer.in,answer.out);
+    function update(field,value){change(()=>{answer[field]=value;resetTranscriptReview(answer);});}
     const sourceWrap=el('label','Source interview');const source=el('select');
     for(const item of selected().filter(a=>a.kind==='video')){const o=el('option',item.name);o.value=item.key;source.append(o);}source.value=answer.key;source.onchange=()=>update('key',source.value);sourceWrap.append(source);markRequired(source);box.append(sourceWrap);
     const questionWrap=el('label','Group under question');const question=el('select');question.append(el('option','Choose a question'));
@@ -184,11 +253,13 @@ function interviewControls(body){
     markRequired(makeInput(box,'Confirmed speaker role',answer.role||'',v=>update('role',v)));
     makeInput(box,'Name (optional)',answer.name||'',v=>update('name',v));
     makeInput(box,'Company (optional)',answer.company||'',v=>update('company',v));
-    check(box,'Name verified',answer.name_confirmed===true,v=>{answer.name_confirmed=v;answer.reviewed=false;});
+    check(box,'Name verified',answer.name_confirmed===true,v=>{answer.name_confirmed=v;resetTranscriptReview(answer);});
+    if(answer.cues){cueEditor(box,answer);box.append(button('Switch to manual transcript / caption rows',()=>change(()=>{delete answer.cues;delete answer.transcription_source;},true),'small'));}else{
     const transcriptLabel=el('label','Verbatim transcript for this selected answer');const transcript=el('textarea');transcript.value=answer.transcript||'';transcript.oninput=()=>update('transcript',transcript.value);transcriptLabel.append(transcript);markRequired(transcript);box.append(transcriptLabel);
     if(edit.subtitles!==false){const label=el('label','Caption rows: start | end | 1–4 spoken words | optional keyword');const area=el('textarea');area.value=answer.captions||'';area.placeholder='Times are relative to speech start';area.oninput=()=>update('captions',area.value);label.append(area);markRequired(area);box.append(label);}
+    }
     const frameLabel=el('label','Speaker position in source');const frame=el('select');for(const [value,name] of [[0,'Left'],[.5,'Centre'],[1,'Right']]){const o=el('option',name);o.value=value;frame.append(o);}frame.value=answer.focus??.5;frame.onchange=()=>update('focus',Number(frame.value));frameLabel.append(frame);box.append(frameLabel);
-    check(box,'I checked the transcript, word boundaries, speaker role and caption timing',answer.reviewed===true,v=>answer.reviewed=v);
+    const reviewCheck=check(box,'I checked the transcript, word boundaries, speaker role and caption timing',answer.reviewed===true,v=>answer.reviewed=v);reviewCheck.dataset.transcriptReview='1';reviewCheck.reviewTarget=answer;
     box.append(button('Move answer earlier',()=>{if(index>0)change(()=>{const [a]=edit.answers.splice(index,1);edit.answers.splice(index-1,0,a);},true);},'small'),button('Remove answer',()=>change(()=>edit.answers.splice(index,1),true),'small'));
     body.append(box);
   }
@@ -1062,7 +1133,7 @@ function editor() {
   shell.append(left);
   const panel = el("aside", undefined, "panel");
   const tabs = el("div", undefined, "tabs");
-  for (const name of (project.mode==="interview"?["interview","media","templates","text","music","style"]:["media","templates","text","music","style"]))
+  for (const name of (project.mode==="interview"?["interview","transcription","media","templates","text","music","style"]:["media","templates","transcription","text","music","style"]))
     tabs.append(
       button(
         name[0].toUpperCase() + name.slice(1),
@@ -1082,6 +1153,7 @@ function editor() {
   syncPreview();
 }
 function panelContent(body) {
+  if(tabName==="transcription"){transcriptPanel(body);return;}
   if(tabName==="interview"){interviewControls(body);return;}
   if (tabName === "templates") {
     append(
@@ -1716,6 +1788,9 @@ function syncPreview() {
       slide ? W * (1 - progress) : 0,
     );
   });
+  if(project.mode!=='interview'&&compiledTimeline&&compiledSignature===JSON.stringify(project)){
+    for(const overlay of compiledTimeline.tracks.text.filter(o=>o.position==='timed-caption')){if(time>=overlay.start&&time<overlay.end){loadFont(project.caption_font||project.font);drawWords(ctx,overlay.text,H*.7,{...palette,text:'#ffffff',background:'#111111'},{font:project.caption_font||project.font,text_preset:'outline',font_weight:700});}}
+  }
   const corner = project.logo_corner || "top-right";
   const captionY =
     project.logo && corner.startsWith("bottom") ? H * 0.58 : H * 0.7;
@@ -1851,7 +1926,7 @@ function exportScreen() {
     button("Save as draft", () => save()),
     el(
       "div",
-      "Check crops, text placement and the final audio before sharing. This phase does not automate face tracking, captions or PRD quality approval.",
+      "Check crops, text placement and the final audio before sharing. Speech captions can be generated and corrected in Transcription. Face tracking and final quality approval still need review.",
       "muted-note",
     ),
   );
@@ -1907,7 +1982,7 @@ function renderJobs() {
       append(box, v, a);
       if(j.timeline?.social_caption){const copy=el('textarea');copy.readOnly=true;copy.value=j.timeline.social_caption;copy.setAttribute('aria-label','Social caption from included answers');append(box,el('h3','Social caption — review before posting'),copy,button('Download social caption',()=>downloadText('social-caption.txt',j.timeline.social_caption)));}
       if(j.timeline?.captions_srt)box.append(button('Download captions (.srt)',()=>downloadText('captions.srt',j.timeline.captions_srt)));
-      if(j.timeline?.interview)box.append(el('p','Manual transcript/timing review only. Automatic ASR and re-transcription of the finished render are still unverified.'));
+      if(j.timeline?.interview)box.append(el('p','Review the transcript and timings before publishing. Automatic re-transcription of the finished render remains unverified.'));
     }
     if (old.has(j.id)) old.get(j.id).replaceWith(box);
     else container.append(box);
@@ -2026,6 +2101,7 @@ async function upload(files, role) {
 }
 async function poll() {
   state = await api("/api/state");
+  document.querySelectorAll(".transcription-progress").forEach(box=>box.refreshTranscription?.());
   renderJobs();
 }
 for (const [id, role] of [

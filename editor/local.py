@@ -3,6 +3,7 @@ import argparse
 import copy
 import re
 import json
+import math
 import mimetypes
 import os
 import shutil
@@ -20,6 +21,7 @@ from .timeline_render import render_timeline
 from .render import probe, ffmpeg, checksum
 from .ingest import prepare_video
 from .branding import prepare_logo, validate_brand
+from .transcription import LANGUAGES, transcribe_audio
 from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
 
@@ -49,10 +51,15 @@ class Demo:
         self.store = LocalStore(root)
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.transcription_pool = ThreadPoolExecutor(max_workers=1)
         self.record = self.store.root / 'state.json'
         self.state = json.loads(self.record.read_text()) if self.record.exists() else {'assets': [], 'jobs': []}
         self.state.setdefault('projects', {})
         self.state.setdefault('brand_kits', {})
+        self.state.setdefault('transcriptions', {})
+        for task in self.state['transcriptions'].values():
+            if task['status'] in ('queued', 'extracting', 'loading_model', 'transcribing'):
+                task.update(status='failed', error='Local server stopped. Transcribe again to retry.')
         for asset in self.state['assets']:
             if asset.get('kind') == 'logo' and not asset.get('transparent_key'):
                 try:
@@ -139,6 +146,49 @@ class Demo:
             self.save()
         return draft
 
+    def start_transcription(self, payload):
+        require(isinstance(payload, dict), 'Choose footage to transcribe.')
+        key, language = payload.get('key'), payload.get('language')
+        require(isinstance(language,str) and language in LANGUAGES, 'Choose Malay, English or Chinese.')
+        with self.lock:
+            asset = next((a for a in self.state['assets'] if a['key'] == key), None)
+            require(asset and asset['kind'] == 'video' and asset.get('audio'), 'Choose uploaded video with original audio.')
+            start, end = payload.get('in', 0), payload.get('out', asset['duration'])
+            require(all(type(v) in (int, float) and math.isfinite(v) for v in (start, end)), 'Enter numeric speech boundaries.')
+            require(0 <= start < end <= asset['duration'] + .001 and end-start <= 900, 'Choose up to 15 minutes within the source clip.')
+            active = [t for t in self.state['transcriptions'].values() if t['status'] in ('queued','extracting','loading_model','transcribing')]
+            for task in active:
+                if (task['key'],task['language'],task['in'],task['out']) == (key,language,start,end):
+                    return copy.deepcopy(task)
+            require(len(active) < 8, 'Let the queued transcripts finish before adding more.')
+            task = {'id':uuid.uuid4().hex, 'key':key, 'language':language, 'in':start, 'out':end, 'status':'queued'}
+            self.state['transcriptions'][task['id']] = task
+            self.save()
+            self.transcription_pool.submit(self.run_transcription, task)
+            return copy.deepcopy(task)
+
+    def run_transcription(self, task):
+        def progress(status):
+            with self.lock:
+                task['status'] = status
+                self.save()
+        try:
+            progress('extracting')
+            with tempfile.TemporaryDirectory() as directory:
+                audio = Path(directory)/'speech.wav'
+                ffmpeg(['-ss',str(task['in']),'-i',str(self.store.path(task['key'])),'-t',str(task['out']-task['in']),
+                        '-vn','-ac','1','-ar','16000',str(audio)],directory)
+                result = transcribe_audio(audio,task['language'],task['out']-task['in'],progress)
+            with self.lock:
+                task.update(status='ready',result=result)
+                self.save()
+        except Exception:
+            stage = task['status']
+            # Do not leak backend paths, remote errors, or credential-bearing environment values.
+            with self.lock:
+                task.update(status='failed',error=('The local speech model could not load. Check the transcription installation and the first-download internet connection, then retry.' if stage=='loading_model' else 'No transcript could be completed. Check for clear speech, the selected language and source range, then retry or edit manually.'))
+                self.save()
+
     def save_brand_kit(self, payload):
         require(isinstance(payload,dict) and isinstance(payload.get('draft'),dict),'Choose a project style to save.')
         name=str(payload.get('name','')).strip()
@@ -223,7 +273,8 @@ def handler(demo):
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Open this demo using its 127.0.0.1 address.')
                 if route == '/api/catalog':
                     return self.reply(200, {'templates': demo.template_catalog(), 'modes': MODES, 'palettes': PALETTES,
-                                            'fonts': [{'id': f['id'], 'name': f['name']} for f in fonts().values()]})
+                                            'fonts': [{'id': f['id'], 'name': f['name']} for f in fonts().values()],
+                                            'transcription_languages': LANGUAGES})
                 if route.startswith('/fonts/'):
                     selected_font = fonts().get(route[7:])
                     require(selected_font is not None, 'Unknown font.')
@@ -330,9 +381,11 @@ def handler(demo):
                         demo.state['assets'].append(asset)
                         demo.save()
                     return self.reply(201, asset)
-                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits'), 'Unknown operation.')
+                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/transcriptions'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
+                if route.path == '/api/transcriptions':
+                    return self.reply(202, demo.start_transcription(plan))
                 if route.path == '/api/brand-kits':
                     return self.reply(201,demo.save_brand_kit(plan))
                 if route.path == '/api/timeline':
@@ -372,6 +425,7 @@ def main():
     finally:
         server.server_close()
         demo.pool.shutdown(wait=True)
+        demo.transcription_pool.shutdown(wait=True)
 
 
 if __name__ == '__main__':

@@ -102,7 +102,7 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         position=overlay['position']
         top={'title':title_top,'cta':caption_top,'footer':.88,'poster':.35,'endcard':.35,'question':.24,'speaker':.82,'caption':.63}.get(position,caption_top)
         overlay_style=copy.deepcopy(style);overlay_font=font
-        if timeline.get('interview') and position in ('caption','speaker','question'):
+        if (timeline.get('interview') and position in ('caption','speaker','question')) or position=='timed-caption':
             overlay_style.update(text_preset='lower-third' if position=='speaker' else 'outline',font_weight=700)
             overlay_style['font_scale']=style.get('font_scale',1)*(.65 if position=='speaker' else .85 if position=='question' else 1.05)
             overlay_style['palette']['text']='#ffffff';overlay_style['palette']['background']='#111111'

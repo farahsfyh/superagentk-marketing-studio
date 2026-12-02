@@ -954,3 +954,5 @@ small {
 }
 
 .panel textarea,.job textarea{width:100%;min-height:95px;border:1px solid #cad7cc;border-radius:8px;padding:10px;font:inherit;margin-top:8px}.interview-question,.interview-answer{padding:14px;border:1px solid #dce3de;border-radius:9px;margin:14px 0;background:#f7f9f5}.brand-kit-list .font-card{margin:6px 0}.interview-answer h3{font-size:15px}
+
+.transcript-cue{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.transcript-cue label:nth-child(3){grid-column:1 / -1}.transcription-progress{padding:8px 0;overflow-wrap:anywhere}.transcription-progress p{max-height:180px;overflow:auto}.tabs{flex-wrap:wrap}
