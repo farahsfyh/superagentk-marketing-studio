@@ -35,6 +35,36 @@ def draft():
 
 
 class TimelineTests(unittest.TestCase):
+    def test_rendered_template_examples_are_registered_and_served_privately(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as source:
+            for recipe in recipes():
+                Path(source, recipe['id']+'.mp4').write_bytes(b'example-video-bytes')
+                Image.new('RGB',(30,50),'green').save(Path(source,recipe['id']+'.jpg'))
+            demo=Demo(root)
+            with patch('editor.local.probe',return_value={'duration':15}):
+                demo.install_template_previews(source)
+            self.assertEqual(len(demo.template_catalog()),6)
+            self.assertTrue(all(t.get('preview',{}).get('video','').startswith('/media/local/template-previews/') for t in demo.template_catalog()))
+            server=ThreadingHTTPServer(('127.0.0.1',0),handler(demo))
+            threading.Thread(target=server.serve_forever,daemon=True).start()
+            base=f'http://127.0.0.1:{server.server_port}'
+            try:
+                with urllib.request.urlopen(base+'/api/catalog') as response:
+                    catalog=json.load(response)
+                self.assertTrue(all('preview' in t for t in catalog['templates']))
+                request=urllib.request.Request(base+catalog['templates'][0]['preview']['video'],headers={'Range':'bytes=0-6'})
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(response.status,206)
+                    self.assertEqual(response.read(),b'example')
+                with self.assertRaises(urllib.error.HTTPError) as failure:
+                    urllib.request.urlopen(base+'/media/local/template-previews/unregistered.mp4')
+                self.assertEqual(failure.exception.code,404)
+            finally:
+                server.shutdown();server.server_close();demo.pool.shutdown()
+            reopened=Demo(root)
+            self.assertTrue(all('preview' in t for t in reopened.template_catalog()))
+            reopened.pool.shutdown()
+
     def test_supported_ratios_and_invalid_dimensions(self):
         expected = {'9:16': (1080,1920), '4:5': (1080,1350), '1:1': (1080,1080), '16:9': (1920,1080)}
         p = draft()

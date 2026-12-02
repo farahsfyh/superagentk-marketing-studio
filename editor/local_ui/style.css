@@ -801,3 +801,39 @@ small {
   font-size: 12px;
   margin-bottom: 24px;
 }
+
+.card-preview.rendered-preview {
+  background: #14241c;
+  height: 310px;
+  aspect-ratio: auto;
+}
+.card-preview.rendered-preview video {
+  object-fit: contain;
+  opacity: 1;
+  pointer-events: auto;
+  filter: none;
+  width: 100%;
+  height: 100%;
+}
+.rendered-caption {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  background: #14241cce;
+  color: white;
+  border-radius: 4px;
+  padding: 3px 7px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.template-mini .card-preview.rendered-preview {
+  height: 175px;
+}
+.template-mini .rendered-caption {
+  display: none;
+}
+@media (max-width: 600px) {
+  .card-preview.rendered-preview {
+    height: 230px;
+  }
+}
