@@ -214,3 +214,61 @@ No final-render speech-verification gate is claimed.
 
 The local queue runs with Mock by default. See [Queue and publishing](../docs/publishing.md)
 for approval, scheduling, and optional Google Sheet or webhook configuration.
+
+### Campaigns and weekly autopilot
+
+Start with **Campaigns** and select a Brand Profile. Enter one brief and choose
+platforms. For example, use `Raya promo, 20% off all courses, 1–14 March 2027,
+3 posts a week`. The Director suggests a template, approved inputs and dated
+items. **Suggest dates and inputs** fills the optional overrides. If the brief
+omits a date or year, provide it explicitly. A promotion needs a specific offer
+date and a claim instruction, which can come from the Brand Profile's default
+CTA. Review each planned publishing time, input and photo, uncheck any item to
+remove it from the batch, and select **Generate all accepted items**.
+
+The existing approval setting applies to each rendered item. Review is the
+default and leaves drafts in **Queue**, where **Approve planned times** uses the
+reviewed plan. Auto schedules the planned times while they are still in the
+future. Each group of platforms sharing a time uses one queue record and all
+groups share the same render.
+
+Weekly autopilot starts off. Configure a rate, templates, reviewed inputs,
+photo permission and platforms, then choose **Dry-run next week** to inspect
+next week's dates and photo assignments. A dry run makes no model calls, renders
+no videos and adds no queue records. Enable the rule explicitly to run on
+Mondays in Asia/Kuala_Lumpur. Keep the server running on Monday to generate the
+following Monday–Sunday batch. It can catch up later that Monday after a
+restart. Dates and offers belong in manually reviewed campaigns. Weekly plans
+skip photos used or reserved within 30 days for the same Brand Profile and
+surface missing facts or too few photos in **Campaigns → Notifications**.
+
+Optional per-profile keys in the JSON file selected by
+`EDITOR_PUBLISHER_CONFIG` use the existing Brand Profile ID:
+
+```json
+{
+  "your-brand-profile-id": {
+    "publisher": "mock",
+    "best_times": {"IG": "09:00", "FB": "18:30"},
+    "campaign_posts_per_week": 3,
+    "generation_concurrency": 1,
+    "generation_cap_usd": "0"
+  }
+}
+```
+
+Hours are read in Asia/Kuala_Lumpur. Platforms without an entry use 12:00 MYT.
+The sheet publisher requires a shared time for all its configured platforms.
+The concurrency limit covers in-flight content per Brand Profile, while the
+existing FFmpeg executor renders serially. Campaigns default to one active item
+per profile and manual generation retains the previous queue capacity when
+there is no configured override. The optional USD cap overrides
+`AUTOPILOT_WORKSPACE_CAP_USD` for that profile. Paid planning and generation
+still require the existing per-call estimates. Caps use the existing ledger
+and Mock remains free.
+
+Startup migration `campaign_version=1` adds campaign plans, weekly rules and
+run IDs, notifications, and photo-use history to the local state. Existing
+drafts, approvals and schedules are preserved. Interrupted items use the
+existing failed-on-restart status. Waiting campaign items remain eligible and
+the same campaign or weekly run cannot create duplicate posts on restart.

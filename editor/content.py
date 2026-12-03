@@ -41,19 +41,21 @@ class Content:
         self.demo = demo
         self.caption_lock = Lock()
 
-    def library_selection(self, workspace_id, recipe):
+    def library_selection(self, workspace_id, recipe, exclude=(), *, all_photos=False):
         photos = self.demo.state['brand_kits'][workspace_id]['profile'].get('photo_library', [])
         available = {asset['key'] for asset in self.demo.state['assets']
                      if asset['kind'] == 'image' and not asset.get('unavailable')}
         preferred = set(recipe['photos']['preferred_tags'])
-        ranked = sorted((photo for photo in photos if photo['asset_key'] in available
+        ranked = sorted((photo for photo in photos if photo['asset_key'] in available and photo['asset_key'] not in exclude
                          and self.demo.store.path(photo['asset_key']).is_file()),
                         key=lambda photo: -len(preferred.intersection(photo.get('tags', ()))))
+        if all_photos:
+            return [photo['asset_key'] for photo in ranked]
         # Rank membership by tags, then retain library order (including before/after).
         selected = {photo['asset_key'] for photo in ranked[:recipe['photos']['max']]}
         return [photo['asset_key'] for photo in photos if photo['asset_key'] in selected]
 
-    def request(self, payload):
+    def request(self, payload, *, campaign=None):
         require(isinstance(payload, dict), 'Choose content to generate.')
         demo = self.demo
         with demo.lock:
@@ -98,12 +100,19 @@ class Content:
                         and demo.store.path(key).is_file(), 'Choose available uploaded photos.')
             require(sum(item['progress'] in ACTIVE for item in items.values()) < 8,
                     'Let some videos finish before generating more.')
-            item = {'id': uuid4().hex, 'workspace_id': workspace, 'template': recipe['id'],
+            if hasattr(demo, 'campaigns'):
+                require(sum(i['progress'] in ACTIVE and i['workspace_id'] == workspace for i in items.values())
+                        < demo.campaigns.concurrency(workspace, default=1 if campaign else 8), 'This workspace is at its generation concurrency limit.')
+            item = {'id': campaign['row'] if campaign else uuid4().hex, 'workspace_id': workspace, 'template': recipe['id'],
                     'inputs': inputs, 'asset_keys': list(keys), 'formats': list(formats),
                     'creative_plan': None, 'render_job_ids': {}, 'captions': {},
                     'status': 'draft', 'progress': 'queued', 'created_at': timestamp(),
                     'brand_snapshot': copy.deepcopy(brand),
                     'parent_id': parent['id'] if parent else None, 'change': change.strip()}
+            if campaign:
+                item['campaign'] = campaign
+            elif parent and parent.get('campaign'):
+                item['campaign_revision'] = True
             items[item['id']] = item
             try:
                 demo.save()
@@ -123,13 +132,16 @@ class Content:
             first, *remaining = item['formats']
             primary = demo.director.generate_plan(
                 item['workspace_id'], recipe['id'], item['inputs'], item['asset_keys'], first,
-                previous=previous, change=item['change'], brand_snapshot=brand)
+                previous=previous, change=item['change'], brand_snapshot=brand,
+                strict_cap=bool(item.get('campaign')),
+                campaign_angle=item.get('campaign', {}).get('angle'))
             plan = primary.pop('creative_plan')
             generation = primary.pop('generation')
             timelines = [primary]
             timelines.extend(compile_story(plan, recipe, assets, brand, ratio) for ratio in remaining)
             workspace = item['workspace_id']
-            copy = captions.generate(demo.director.state, workspace, recipe, brand, item['inputs'], plan)
+            copy = captions.generate(demo.director.state, workspace, recipe, brand, item['inputs'], plan,
+                                     strict_cap=bool(item.get('campaign')))
             with demo.lock:
                 history = demo.state['last_content_music']
                 track = music.choose(plan['music_mood'], history.get(workspace))
@@ -166,14 +178,27 @@ class Content:
                     'One or more video formats failed to render.')
             with demo.lock:
                 item['progress'] = 'ready'
-                demo.post_queue.auto_schedule(item)
-                demo.save()
+                sequence = demo.state['queue_sequence']
+                deliveries = demo.post_queue.auto_schedule(item)
+                try:
+                    demo.save()
+                except OSError:
+                    for key in deliveries or ():
+                        demo.state['content_items'].pop(key, None)
+                    demo.state['queue_sequence'] = sequence
+                    raise
         except Exception as error:
             message = str(error) if isinstance(error, PlanError) else (
                 'The story or video could not be completed. Regenerate to try again.')
             with demo.lock:
                 item.update(status='failed', progress='failed', error=message)
+                if item.get('campaign'):
+                    from .campaigns import notice
+                    notice(demo.state, item['workspace_id'], item['id'] + ':generation', message)
                 demo.save()
+        finally:
+            if hasattr(demo, 'campaigns'):
+                demo.campaigns.wake.set()
 
     def rewrite_caption(self, payload):
         require(isinstance(payload, dict) and isinstance(payload.get('id'), str), 'Choose content.')

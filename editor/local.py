@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 
 from .module import render_preview
 from .director import Director
+from .campaigns import Campaigns, migrate_campaigns
 from .content import Content, migrate_content
 from .post_queue import PostQueue, migrate_queue
 from .timeline import compile_timeline, fonts, MODES, PALETTES
@@ -98,6 +99,8 @@ class Demo:
         migrate_queue(self.state)
         self.post_queue = PostQueue(self)
         self.content = Content(self)
+        migrate_campaigns(self.state)
+        self.campaigns = Campaigns(self)
         self.save()
 
     def save(self):
@@ -386,7 +389,7 @@ def handler(demo):
                     require(key in allowed, 'Unknown media.')
                     path = demo.store.path(key)
                 else:
-                    require(route in ('/', '/app.js', '/brand-profile.js', '/content.js', '/style.css'), 'Unknown page.')
+                    require(route in ('/', '/app.js', '/brand-profile.js', '/content.js', '/campaigns.js', '/style.css'), 'Unknown page.')
                     path = Path(__file__).parent / 'local_ui' / ('index.html' if route == '/' else route[1:])
                 size = path.stat().st_size
                 start, end = 0, size - 1
@@ -487,9 +490,17 @@ def handler(demo):
                 require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions',
                                        '/api/content', '/api/content/approve', '/api/content/rewrite-caption',
                                        '/api/queue/schedule', '/api/queue/unschedule', '/api/queue/delete',
-                                       '/api/settings'), 'Unknown operation.')
+                                       '/api/campaigns', '/api/campaigns/suggest', '/api/campaigns/generate', '/api/campaigns/rule',
+                                       '/api/campaigns/dry-run', '/api/settings'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
+                if route.path.startswith('/api/campaigns'):
+                    operation = {'/api/campaigns': demo.campaigns.request,
+                                 '/api/campaigns/generate': demo.campaigns.change,
+                                 '/api/campaigns/suggest': demo.campaigns.interpret,
+                                 '/api/campaigns/rule': demo.campaigns.rule,
+                                 '/api/campaigns/dry-run': demo.campaigns.dry_run}[route.path]
+                    return self.reply(200, operation(plan))
                 if route.path == '/api/content':
                     return self.reply(202, demo.content.request(plan))
                 if route.path == '/api/content/rewrite-caption':
@@ -537,12 +548,14 @@ def main():
     server = ThreadingHTTPServer(('127.0.0.1', args.port), handler(demo))
     print(f'Local Video Editor: http://127.0.0.1:{args.port}', flush=True)
     demo.post_queue.start()
+    demo.campaigns.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        demo.campaigns.close()
         demo.post_queue.close()
         demo.pool.shutdown(wait=True)
         demo.transcription_pool.shutdown(wait=True)
