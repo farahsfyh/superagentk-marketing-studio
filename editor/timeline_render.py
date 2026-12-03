@@ -1,10 +1,14 @@
 """Render original images, video and audio from the phase-one timeline."""
 from pathlib import Path
+import copy
+import json
+import re
+import os
 
 from PIL import Image, ImageOps
 
 from .plan import require, FORMATS
-from .render import ffmpeg, probe, checksum
+from .render import ffmpeg, probe, checksum, run
 from .timeline import fonts
 from .styling import text_layer
 
@@ -21,8 +25,12 @@ def render_timeline(timeline, store, root, quality='export'):
     require(clips, 'Add media before rendering.')
     normal = f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30,format=yuv420p'
     for index, clip in enumerate(clips):
-        source = store.path(clip.get('render_key', clip['key']))
-        if clip['kind'] == 'image':
+        source = None if clip['kind']=='card' else store.path(clip.get('render_key', clip['key']))
+        if clip['kind']=='card':
+            image_path=root/f'card-{index}.png'
+            Image.new('RGB',(width,height),timeline['style']['palette']['background']).save(image_path)
+            args=['-loop','1','-framerate','30','-i',str(image_path)]
+        elif clip['kind'] == 'image':
             image_path = root / f'image-{index}.png'
             with Image.open(source) as image:
                 require(image.width * image.height <= 40_000_000, 'Use an image smaller than 40 megapixels.')
@@ -33,6 +41,8 @@ def render_timeline(timeline, store, root, quality='export'):
         if not clip['audio']:
             args += ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']
         video_filter = normal
+        if clip.get('interview'):
+            video_filter=f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}:(in_w-out_w)*{clip.get("focus_x",.5)}:(in_h-out_h)*{clip.get("focus_y",.42)},setsar=1,fps=30,format=yuv420p'
         if 'zoom' in clip['effects']:
             video_filter += f",zoompan=z='1+0.08*on/{max(1,clip['duration']*30)}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30"
         if 'warm' in clip['effects']:
@@ -41,10 +51,15 @@ def render_timeline(timeline, store, root, quality='export'):
             video_filter += ',hue=s=0'
         video_filter += f",tpad=stop_mode=clone:stop_duration={clip['duration']},trim=duration={clip['duration']},setpts=PTS-STARTPTS"
         audio_index = 0 if clip['audio'] else 1
-        filters = f"[0:v]{video_filter}[v];[{audio_index}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={clip['duration']},asetpts=PTS-STARTPTS[a]"
+        fades=f",afade=t=in:d=0.03,afade=t=out:st={max(0,clip['duration']-.03)}:d=0.03" if timeline.get('interview') else ''
+        filters = f"[0:v]{video_filter}[v];[{audio_index}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={clip['duration']},asetpts=PTS-STARTPTS{fades}[a]"
         ffmpeg(args + ['-filter_complex', filters, '-map', '[v]', '-map', '[a]', '-t', str(clip['duration']),
                       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-threads', '2', '-pix_fmt', 'yuv420p',
                       '-c:a', 'aac', '-ar', '48000', '-ac', '2', f'clip-{index}.mp4'], root)
+    if timeline.get('interview'):
+        (root/'concat.txt').write_text(''.join(f"file 'clip-{i}.mp4'\n" for i in range(len(clips))),encoding='utf-8')
+        ffmpeg(['-f','concat','-safe','1','-i','concat.txt','-c','copy','assembled.mp4'],root)
+        return finish_timeline(timeline,store,root,width,height)
     args, filters = [], []
     for index in range(len(clips)):
         args += ['-i', f'clip-{index}.mp4']
@@ -84,9 +99,20 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         corner=style.get('logo_corner','top-right')
         title_top=.24 if style.get('logo') and corner.startswith('top') else .15
         caption_top=.58 if style.get('logo') and corner.startswith('bottom') else .7
-        top = title_top if overlay['position']=='title' else caption_top
+        position=overlay['position']
+        top={'title':title_top,'cta':caption_top,'footer':.88,'poster':.35,'endcard':.35,'question':.24,'speaker':.82,'caption':.63}.get(position,caption_top)
+        overlay_style=copy.deepcopy(style);overlay_font=font
+        if timeline.get('interview') and position in ('caption','speaker','question'):
+            overlay_style.update(text_preset='lower-third' if position=='speaker' else 'outline',font_weight=700)
+            overlay_style['font_scale']=style.get('font_scale',1)*(.65 if position=='speaker' else .85 if position=='question' else 1.05)
+            overlay_style['palette']['text']='#ffffff';overlay_style['palette']['background']='#111111'
+            caption_font=style.get('caption_font',style['font'])
+            overlay_font=fonts().get(caption_font,{}).get('path') or store.path(caption_font)
+            overlay_style['highlight_word']=overlay.get('highlight','')
+            overlay_style['highlight_color']=style.get('caption_highlight',style['palette']['accent'])
+        if position=='footer':overlay_style['font_scale']=.65
         png=root/f'text-{index}.png'
-        text_layer(overlay['text'],width,height,top,font,style,png)
+        text_layer(overlay['text'],width,height,top,overlay_font,overlay_style,png)
         args += ['-i', png.name]
         output = f'overlay{index}'
         filters.append(f"[{current}][{index}:v]overlay=enable='gte(t,{overlay['start']})*lt(t,{overlay['end']})'[{output}]")
@@ -120,7 +146,18 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         else:
             filters += ['[0:a][music]amix=inputs=2:duration=first:normalize=0[mixed]']
         audio = 'mixed'
-    filters.append(f'[{audio}]alimiter=limit=.95[finalaudio]')
+    if timeline.get('interview'):
+        # Analyse the exact mixed stream, then apply the measured second pass.
+        analysis=run([os.environ.get('FFMPEG','ffmpeg'),'-hide_banner','-nostdin','-loglevel','info','-y','-filter_complex_threads','1','-protocol_whitelist','file,pipe',*args,'-filter_complex',';'.join(filters+[f'[{audio}]loudnorm=I=-14:TP=-1:LRA=11:print_format=json[measure]']),'-map',f'[{current}]' if current!='0:v' else '0:v','-map','[measure]','-t',str(timeline['duration']),'-f','null','-'],root)
+        matches=re.findall(r'\{[^{}]*"input_i"[^{}]*\}',analysis.stderr.decode(errors='replace'),re.S)
+        require(matches,'Could not measure interview loudness.')
+        loudness=json.loads(matches[-1])
+        require(all(str(loudness[k]) not in ('-inf','inf','nan') for k in ('input_i','input_tp','input_lra','input_thresh','target_offset')),'Interview audio is silent or cannot be measured.')
+        normalizer=(f"loudnorm=I=-14:TP=-1:LRA=11:measured_I={loudness['input_i']}:measured_TP={loudness['input_tp']}:"
+                    f"measured_LRA={loudness['input_lra']}:measured_thresh={loudness['input_thresh']}:offset={loudness['target_offset']}:linear=true")
+        filters.append(f'[{audio}]{normalizer}[finalaudio]')
+    else:
+        filters.append(f'[{audio}]alimiter=limit=.95[finalaudio]')
     video_map = f'[{current}]' if current != '0:v' else '0:v'
     ffmpeg(args + ['-filter_complex', ';'.join(filters), '-map', video_map, '-map', '[finalaudio]',
                   '-t', str(timeline['duration']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', '2',
@@ -131,5 +168,5 @@ def finish_timeline(timeline, store, root, width=None, height=None):
     require((metadata['video']['width'], metadata['video']['height']) == (width, height), 'Export dimensions differ from the timeline.')
     require(metadata['audio'], 'The export lost its audio stream.')
     ffmpeg(['-i', str(output), '-frames:v', '1', 'thumbnail.jpg'], root)
-    return {'path': output, 'thumbnail': root / 'thumbnail.jpg', 'duration': metadata['duration'], 'width': width, 'height': height,
-            'checksum': checksum(output), 'review_required': ['Check crops and text placement', 'Listen to the final audio', 'Check permission for every person and media asset']}
+    return {'verification':timeline.get('verification',{}), 'social_caption':timeline.get('social_caption',''), 'captions_srt':timeline.get('captions_srt',''), 'path': output, 'thumbnail': root / 'thumbnail.jpg', 'duration': metadata['duration'], 'width': width, 'height': height,
+            'checksum': checksum(output), 'review_required': ['Check crops and text placement', 'Listen to the final audio', 'Check permission for every person and media asset']+(['Re-transcribe the finished interview and verify the words and cuts'] if timeline.get('interview') else [])}

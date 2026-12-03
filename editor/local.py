@@ -19,7 +19,7 @@ from .timeline import compile_timeline, recipes, fonts, MODES, PALETTES
 from .timeline_render import render_timeline
 from .render import probe, ffmpeg, checksum
 from .ingest import prepare_video
-from .branding import prepare_logo
+from .branding import prepare_logo, validate_brand
 from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
 
@@ -52,6 +52,7 @@ class Demo:
         self.record = self.store.root / 'state.json'
         self.state = json.loads(self.record.read_text()) if self.record.exists() else {'assets': [], 'jobs': []}
         self.state.setdefault('projects', {})
+        self.state.setdefault('brand_kits', {})
         for asset in self.state['assets']:
             if asset.get('kind') == 'logo' and not asset.get('transparent_key'):
                 try:
@@ -138,13 +139,35 @@ class Demo:
             self.save()
         return draft
 
+    def save_brand_kit(self, payload):
+        require(isinstance(payload,dict) and isinstance(payload.get('draft'),dict),'Choose a project style to save.')
+        name=str(payload.get('name','')).strip()
+        require(0<len(name)<=100 and not any(ord(c)<32 for c in name),'Name this client brand kit.')
+        draft=payload['draft']
+        brand=validate_brand(draft.get('brand') or {})
+        fields=('font','caption_font','palette','custom_palette','text_preset','font_scale','font_weight','text_shadow',
+                'logo','logo_size','logo_opacity','logo_corner','logo_remove_background','caption_highlight')
+        settings={field:copy.deepcopy(draft[field]) for field in fields if field in draft}
+        # Validate style settings using an uploaded media item, without inventing business facts.
+        probe_draft={**draft,'mode':'mix','template':'class-recap','brand':brand}
+        compile_timeline(probe_draft,self.state['assets'],for_export=False)
+        kit={'id':uuid.uuid4().hex,'name':name,'brand':brand,'settings':settings}
+        with self.lock:
+            self.state['brand_kits'][kit['id']]=kit
+            self.save()
+        return kit
+
     def export(self, payload):
         require(isinstance(payload, dict), 'Invalid export request.')
         draft, consent = payload.get('draft'), payload.get('consent', {})
         require(isinstance(draft, dict), 'Choose a project to export.')
+        require(isinstance(consent,dict),'Review export permissions.')
+        brand=validate_brand(draft.get('brand') or {})
+        if brand.get('name') or brand.get('website'):
+            require(consent.get('brand') is True,'Confirm this project uses the correct client brand details.')
         require(isinstance(consent, dict) and consent.get('media') is True, 'Confirm permission to use your media and any visible people.')
         require(consent.get('music') is True or not draft.get('music'), 'Confirm permission to use this music.')
-        require(consent.get('font') is True or draft.get('font', 'clean') in fonts(), 'Confirm permission to use your uploaded font.')
+        require(consent.get('font') is True or (draft.get('font','clean') in fonts() and draft.get('caption_font',draft.get('font','clean')) in fonts()), 'Confirm permission to use your uploaded fonts.')
         self.save_project(draft)
         with self.lock:
             timeline = compile_timeline(draft, self.state['assets'])
@@ -307,9 +330,11 @@ def handler(demo):
                         demo.state['assets'].append(asset)
                         demo.save()
                     return self.reply(201, asset)
-                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline'), 'Unknown operation.')
+                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
+                if route.path == '/api/brand-kits':
+                    return self.reply(201,demo.save_brand_kit(plan))
                 if route.path == '/api/timeline':
                     with demo.lock:
                         return self.reply(200, compile_timeline(plan, demo.state['assets'], for_export=False))

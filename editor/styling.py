@@ -1,4 +1,5 @@
 """Typography drawn from the same style settings as the browser preview."""
+import re
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from .render import wrap
 
@@ -39,4 +40,12 @@ def text_layer(text, width, height, top, font_path, style, destination):
         if preset=='outline':
             draw.text(point,line,font=face,fill=palette['text'],anchor='lt',stroke_width=max(2,int(size*.09)),stroke_fill=palette['background'])
         draw.text(point,line,font=face,fill=palette['text'],anchor='lt',stroke_width=bold,stroke_fill=palette['text'])
+        keyword=style.get('highlight_word','')
+        if keyword:
+            for match in re.finditer(r'\w+',line):
+                if match.group().casefold()==keyword.casefold():
+                    hx=point[0]+draw.textlength(line[:match.start()],font=face)
+                    draw.text((hx,point[1]),match.group(),font=face,fill=style.get('highlight_color',palette['accent']),anchor='lt',
+                              stroke_width=max(2,int(size*.09)) if preset=='outline' else bold,
+                              stroke_fill=palette['background'] if preset=='outline' else style.get('highlight_color',palette['accent']))
     layer.save(destination)

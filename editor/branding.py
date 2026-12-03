@@ -59,3 +59,17 @@ def prepare_logo(store, key):
     working_key=key+'-transparent.png'
     status=transparent_logo(store.path(key),store.path(working_key))
     return {'transparent_key':working_key,'background_cleanup':status}
+
+
+def validate_brand(value):
+    from .plan import require
+    import re
+    require(isinstance(value,dict),'Brand details must be an object.')
+    result={}
+    for field,limit in [('name',100),('website',200),('cta',160)]:
+        text=value.get(field,'')
+        require(isinstance(text,str) and len(text)<=limit and not any(ord(c)<32 for c in text),f'Invalid brand {field}.')
+        result[field]=text.strip()
+    if result['website']:
+        require(not re.search(r'\s',result['website']) and not re.match(r'(?i)(javascript|data|file):',result['website']),'Use a public website URL.')
+    return result
