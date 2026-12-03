@@ -376,12 +376,27 @@ def handler(demo, *, workspaces=None):
             else:
                 self.log_message('Agent HTTP %s', code)
 
+        def reject_agent_request(self, status, error, headers=None):
+            # A small POST may already be in flight. Drain it with a short timeout so
+            # closing a socket with unread bytes does not reset the error response.
+            if self.command == 'POST' and not self.headers.get('Expect'):
+                try:
+                    length = int(self.headers.get('Content-Length', '0'))
+                    if 0 < length <= 65536:
+                        self.connection.settimeout(.25)
+                        self.rfile.read(length)
+                except (ValueError, OSError):
+                    pass
+                finally:
+                    self.connection.settimeout(30)
+            return self.reply(status, {'error': error}, headers)
+
         def agent_workspace(self):
             selected = workspaces.authenticate(self.headers.get('Authorization', '')) if workspaces else None
             if selected is None:
-                self.reply(401, {'error': 'A valid workspace bearer key is required.'}, {'WWW-Authenticate': 'Bearer'})
+                self.reject_agent_request(401, 'A valid workspace bearer key is required.', {'WWW-Authenticate': 'Bearer'})
             elif not workspaces.allow(selected.workspace_id):
-                self.reply(429, {'error': 'Workspace rate limit reached.'}, {'Retry-After': '60'})
+                self.reject_agent_request(429, 'Workspace rate limit reached.', {'Retry-After': '60'})
             else:
                 return selected
             return None
@@ -551,11 +566,12 @@ def handler(demo, *, workspaces=None):
             callback = re.fullmatch(r'/api/agent/callbacks/([a-z][a-z0-9-]{0,47})', route.path)
             if callback and workspaces is not None:
                 selected = workspaces.demos.get(callback[1])
+                if not selected or not selected.post_queue.callback_authorized(
+                        callback[1], self.headers.get('Authorization', '')):
+                    return self.reject_agent_request(400, 'The posting callback was rejected.')
+                if not workspaces.allow(callback[1]):
+                    return self.reject_agent_request(429, 'Workspace rate limit reached.', {'Retry-After': '60'})
                 try:
-                    require(selected and selected.post_queue.callback_authorized(
-                        callback[1], self.headers.get('Authorization', '')), 'Invalid posting callback.')
-                    if not workspaces.allow(callback[1]):
-                        return self.reply(429, {'error': 'Workspace rate limit reached.'}, {'Retry-After': '60'})
                     receipt = self.json_body(65536)
                     return self.reply(200, selected.post_queue.callback(self.headers, receipt))
                 except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError):
