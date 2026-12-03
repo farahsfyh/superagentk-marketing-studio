@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 
 from .module import render_preview
 from .director import Director
+from .content import Content, migrate_content
 from .timeline import compile_timeline, fonts, MODES, PALETTES
 from .template_recipes import load_recipes, public_recipe
 from .timeline_render import render_timeline
@@ -92,12 +93,28 @@ class Demo:
         for job in self.state['jobs']:
             if job['status'] in ('queued', 'rendering'):
                 job.update(status='failed', error='Local server stopped. Submit a new version to retry.')
+        migrate_content(self.state)
+        self.content = Content(self)
         self.save()
 
     def save(self):
         temporary = self.record.with_suffix('.tmp')
         temporary.write_text(json.dumps(self.state, indent=2), encoding='utf-8')
         temporary.replace(self.record)
+
+    def save_settings(self, payload):
+        require(isinstance(payload, dict) and type(payload.get('advanced_editor')) is bool,
+                'Choose whether to show Advanced edit.')
+        with self.lock:
+            settings = self.state['settings']
+            previous = settings['advanced_editor']
+            settings['advanced_editor'] = payload['advanced_editor']
+            try:
+                self.save()
+            except OSError:
+                settings['advanced_editor'] = previous
+                raise
+            return copy.deepcopy(settings)
 
     def install_template_previews(self, source):
         """Register private rendered examples; never add user media to the repo."""
@@ -323,7 +340,8 @@ class Demo:
                 self.save()
         except Exception as error:
             with self.lock:
-                job.update(status='failed', error=str(error))
+                job.update(status='failed', error=('This video could not render.' if job.get('content_id')
+                                                   else str(error)))
                 self.save()
 
 
@@ -365,7 +383,7 @@ def handler(demo):
                     require(key in allowed, 'Unknown media.')
                     path = demo.store.path(key)
                 else:
-                    require(route in ('/', '/app.js', '/brand-profile.js', '/style.css'), 'Unknown page.')
+                    require(route in ('/', '/app.js', '/brand-profile.js', '/content.js', '/style.css'), 'Unknown page.')
                     path = Path(__file__).parent / 'local_ui' / ('index.html' if route == '/' else route[1:])
                 size = path.stat().st_size
                 start, end = 0, size - 1
@@ -455,9 +473,16 @@ def handler(demo):
                         demo.state['assets'].append(asset)
                         demo.save()
                     return self.reply(201, asset)
-                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions'), 'Unknown operation.')
+                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions',
+                                       '/api/content', '/api/content/approve', '/api/settings'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
+                if route.path == '/api/content':
+                    return self.reply(202, demo.content.request(plan))
+                if route.path == '/api/content/approve':
+                    return self.reply(200, demo.content.approve(plan))
+                if route.path == '/api/settings':
+                    return self.reply(200, demo.save_settings(plan))
                 if route.path == '/api/transcriptions':
                     return self.reply(202, demo.start_transcription(plan))
                 if route.path == '/api/brand-profiles':

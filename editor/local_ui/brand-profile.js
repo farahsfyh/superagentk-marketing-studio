@@ -1,3 +1,7 @@
+function creatingContent() {
+  return typeof returnToCreation !== "undefined" && returnToCreation;
+}
+
 const profileLanguages = [["ms", "Malay"], ["en", "English"], ["zh", "Chinese"]];
 const profileTags = ["product", "team", "event", "location", "customer"];
 
@@ -62,7 +66,11 @@ function brandProfileScreen() {
       rememberProfileOnboarding();
       if (form.isConnected) {
         profileWorkspaceId = result.id;
-        render();
+        if (creatingContent()) {
+          returnToCreation = false;
+          creation.workspace = result.id;
+          go("content-details");
+        } else render();
       }
       toast("Brand profile saved.");
     } catch (error) {
@@ -83,7 +91,11 @@ function brandProfileScreen() {
   if (profileOnboarding) {
     selector.append(action("Skip for now", () => { rememberProfileOnboarding(); go("home"); }));
   } else {
-    selector.append(action("Back to videos", () => go("home")));
+    selector.append(action(creatingContent() ? "Back to create content" : "Back to videos", () => {
+      const next = creatingContent() ? "content-details" : "home";
+      if (creatingContent()) returnToCreation = false;
+      go(next);
+    }));
   }
   fields.append(selector);
 
