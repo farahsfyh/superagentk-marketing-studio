@@ -21,6 +21,8 @@ from .timeline_render import render_timeline
 from .render import probe, ffmpeg, checksum
 from .ingest import prepare_video
 from .branding import prepare_logo, validate_brand
+from .brand_profiles import (EXAMPLE, apply_profile_to_kit, filled, migrate_brand_profiles,
+                             profile_from_kit, validate_profile)
 from .transcription import LANGUAGES, transcribe_audio
 from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
@@ -53,9 +55,10 @@ class Demo:
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.transcription_pool = ThreadPoolExecutor(max_workers=1)
         self.record = self.store.root / 'state.json'
-        self.state = json.loads(self.record.read_text()) if self.record.exists() else {'assets': [], 'jobs': []}
+        self.state = json.loads(self.record.read_text(encoding='utf-8')) if self.record.exists() else {'assets': [], 'jobs': []}
         self.state.setdefault('projects', {})
         self.state.setdefault('brand_kits', {})
+        migrate_brand_profiles(self.state)
         self.state.setdefault('transcriptions', {})
         for task in self.state['transcriptions'].values():
             if task['status'] in ('queued', 'extracting', 'loading_model', 'transcribing'):
@@ -202,10 +205,55 @@ class Demo:
         probe_draft={**draft,'mode':'mix','template':'class-recap','brand':brand}
         compile_timeline(probe_draft,self.state['assets'],for_export=False)
         kit={'id':uuid.uuid4().hex,'name':name,'brand':brand,'settings':settings}
+        kit['profile'] = profile_from_kit(kit)
         with self.lock:
             self.state['brand_kits'][kit['id']]=kit
             self.save()
         return kit
+
+    def save_brand_profile(self, payload):
+        require(isinstance(payload, dict), 'Choose a brand profile to save.')
+        with self.lock:
+            kits = self.state['brand_kits']
+            workspace_id = payload.get('workspace_id')
+            previous = None
+            if workspace_id is not None:
+                require(isinstance(workspace_id, str) and workspace_id in kits, 'Unknown brand profile.')
+                previous = kits[workspace_id]
+            if payload.get('example') is True:
+                require(workspace_id is None, 'Load the example as a separate profile.')
+                workspace_id = 'example-aitraining2u'
+                if workspace_id in kits:
+                    return kits[workspace_id]
+                profile = validate_profile(EXAMPLE, self.state['assets'])
+            else:
+                workspace_id = workspace_id or uuid.uuid4().hex
+                profile = validate_profile(payload.get('profile'), self.state['assets'])
+            kit = copy.deepcopy(previous) if previous else {
+                'id': workspace_id, 'name': profile['business_name'], 'brand': {},
+                'settings': {'palette': 'midnight', 'font': 'clean', 'caption_font': 'clean', 'logo': ''},
+            }
+            if previous and previous['name'] == previous['profile'].get('business_name'):
+                kit['name'] = profile['business_name']
+            apply_profile_to_kit(kit, profile)
+            kits[workspace_id] = kit
+            try:
+                self.save()
+            except OSError:
+                if previous is None:
+                    del kits[workspace_id]
+                else:
+                    kits[workspace_id] = previous
+                raise
+            return kit
+
+    def brand_context(self, workspace_id) -> dict:
+        """Read only the supplied facts and creative preferences for this workspace."""
+        with self.lock:
+            kit = self.state['brand_kits'].get(workspace_id)
+            require(kit is not None, 'Unknown brand profile.')
+            return filled({key: value for key, value in kit['profile'].items()
+                           if key != 'approval'})
 
     def export(self, payload):
         require(isinstance(payload, dict), 'Invalid export request.')
@@ -293,7 +341,7 @@ def handler(demo):
                     require(key in allowed, 'Unknown media.')
                     path = demo.store.path(key)
                 else:
-                    require(route in ('/', '/app.js', '/style.css'), 'Unknown page.')
+                    require(route in ('/', '/app.js', '/brand-profile.js', '/style.css'), 'Unknown page.')
                     path = Path(__file__).parent / 'local_ui' / ('index.html' if route == '/' else route[1:])
                 size = path.stat().st_size
                 start, end = 0, size - 1
@@ -341,6 +389,9 @@ def handler(demo):
                     name = parse_qs(route.query).get('name', ['upload'])[0]
                     suffix = Path(name).suffix.lower()
                     require(suffix in ('.mp4', '.mov', '.jpg', '.jpeg', '.png', '.webp', '.ttf', '.otf', '.mp3', '.wav', '.m4a', '.ogg'), 'Use photos, MP4/MOV clips, music or a TTF/OTF font.')
+                    role = parse_qs(route.query).get('role')
+                    if role in (['photo'], ['logo']):
+                        require(suffix in ('.jpg', '.jpeg', '.png', '.webp'), 'Choose an image.')
                     key = 'local/assets/' + uuid.uuid4().hex + suffix
                     path = demo.store.path(key)
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -352,8 +403,7 @@ def handler(demo):
                             target.write(chunk)
                             remaining -= len(chunk)
                     kind = ('video' if suffix in ('.mp4', '.mov') else 'font' if suffix in ('.ttf', '.otf') else 'audio' if suffix in ('.mp3', '.wav', '.m4a', '.ogg') else 'image')
-                    if parse_qs(route.query).get('role') == ['logo']:
-                        require(kind == 'image', 'Choose an image logo.')
+                    if role == ['logo']:
                         kind = 'logo'
                     asset = {'key': key, 'name': name[:180], 'kind': kind}
                     if kind in ('image', 'logo'):
@@ -381,11 +431,13 @@ def handler(demo):
                         demo.state['assets'].append(asset)
                         demo.save()
                     return self.reply(201, asset)
-                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/transcriptions'), 'Unknown operation.')
+                require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
                 if route.path == '/api/transcriptions':
                     return self.reply(202, demo.start_transcription(plan))
+                if route.path == '/api/brand-profiles':
+                    return self.reply(200, demo.save_brand_profile(plan))
                 if route.path == '/api/brand-kits':
                     return self.reply(201,demo.save_brand_kit(plan))
                 if route.path == '/api/timeline':

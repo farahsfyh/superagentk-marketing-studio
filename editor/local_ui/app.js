@@ -1989,8 +1989,13 @@ function renderJobs() {
   }
 }
 function render() {
+  $("save").hidden = screen === "brand-profile";
   renderToken++;
   app.replaceChildren();
+  if (screen === "brand-profile") {
+    brandProfileScreen();
+    return;
+  }
   if (screen === "template-preview") {
     templatePreviewScreen();
     return;
@@ -2041,6 +2046,16 @@ function renderUploadReport() {
   for (const failure of report.errors)
     box.append(el("p", failure.name + ": " + failure.error, "upload-error"));
 }
+async function uploadAsset(file, role) {
+  const query = new URLSearchParams({ name: file.name, role });
+  const response = await fetch("/api/assets?" + query, {
+    method: "POST", headers: { "X-Editor-Request": "1" }, body: file,
+  });
+  const asset = await response.json();
+  if (!response.ok) throw Error(asset.error || "Could not process this file.");
+  if (!state.assets.some(item => item.key === asset.key)) state.assets.push(asset);
+  return asset;
+}
 async function upload(files, role) {
   const inputFiles = [...files];
   if (!inputFiles.length) return;
@@ -2063,14 +2078,7 @@ async function upload(files, role) {
         throw Error(
           "This project already has 40 items. Start another video to add more.",
         );
-      const response = await fetch(
-        "/api/assets?name=" + encodeURIComponent(file.name) + "&role=" + role,
-        { method: "POST", headers: { "X-Editor-Request": "1" }, body: file },
-      );
-      const a = await response.json();
-      if (!response.ok) throw Error(a.error || "Could not process this file.");
-      if (!state.assets.some((item) => item.key === a.key))
-        state.assets.push(a);
+      const a = await uploadAsset(file, role);
       if (role === "media")
         target.media.push({
           id: crypto.randomUUID(),
@@ -2118,10 +2126,18 @@ $("home").onclick = (e) => {
   e.preventDefault();
   if (uploadBusy) return toast("Wait for this upload batch to finish.");
   if (audition) endTemplatePreview();
+  if (profileOnboarding) rememberProfileOnboarding();
   save(false);
   go("home");
 };
 $("save").onclick = () => save();
+$("brand-profiles").onclick = () => {
+  if (!state || screen === "brand-profile") return;
+  if (audition) endTemplatePreview();
+  save(false);
+  profileWorkspaceId ||= Object.keys(state.brand_kits || {})[0] || null;
+  go("brand-profile");
+};
 (async () => {
   try {
     [catalog, state] = await Promise.all([
@@ -2129,6 +2145,8 @@ $("save").onclick = () => save();
       api("/api/state"),
     ]);
     state.projects ||= {};
+    profileOnboarding = !Object.keys(state.brand_kits || {}).length && !localStorage.getItem("brand-profile-onboarding-seen");
+    if (profileOnboarding) screen = "brand-profile";
     render();
     requestAnimationFrame(animate);
     setInterval(() => poll().catch(() => {}), 2500);
