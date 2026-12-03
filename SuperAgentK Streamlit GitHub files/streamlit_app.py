@@ -7,6 +7,14 @@ from pathlib import Path
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
+# The local Content Autopilot replaces this retired deployment entrypoint.
+# Stop before importing editor services or reading connection credentials.
+st.set_page_config(page_title="SuperAgentK Content Autopilot", page_icon="🎬")
+st.info("This Streamlit preview is retired. Use the local Content Autopilot app or your SuperAgentK integration.")
+st.code("python -m editor.local", language="bash")
+st.stop()
+
+
 def editor_ui_enabled():
     value = os.environ.get("EDITOR_UI_ENABLED")
     if value is None:
