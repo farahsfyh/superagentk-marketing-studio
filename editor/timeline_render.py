@@ -1,0 +1,122 @@
+"""Render original images, video and audio from the phase-one timeline."""
+from pathlib import Path
+
+from PIL import Image, ImageOps, ImageDraw, ImageFont
+
+from .plan import require
+from .render import ffmpeg, probe, checksum, wrap
+from .timeline import fonts
+
+
+def render_timeline(timeline, store, root, quality='export'):
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    width, height = (1080, 1920) if quality == 'export' else (360, 640)
+    clips = sorted(timeline['tracks']['video'] + timeline['tracks']['image'], key=lambda c: c['start'])
+    require(clips, 'Add media before rendering.')
+    normal = f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30,format=yuv420p'
+    for index, clip in enumerate(clips):
+        source = store.path(clip['key'])
+        if clip['kind'] == 'image':
+            image_path = root / f'image-{index}.png'
+            with Image.open(source) as image:
+                require(image.width * image.height <= 40_000_000, 'Use an image smaller than 40 megapixels.')
+                ImageOps.exif_transpose(image).convert('RGB').save(image_path)
+            args = ['-loop', '1', '-framerate', '30', '-i', str(image_path)]
+        else:
+            args = ['-ss', str(clip['in']), '-t', str(clip['out'] - clip['in']), '-i', str(source)]
+        if not clip['audio']:
+            args += ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']
+        video_filter = normal
+        if 'zoom' in clip['effects']:
+            video_filter += f",zoompan=z='1+0.08*on/{max(1,clip['duration']*30)}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30"
+        if 'warm' in clip['effects']:
+            video_filter += ',colorbalance=rs=.05:bs=-.04'
+        if 'mono' in clip['effects']:
+            video_filter += ',hue=s=0'
+        video_filter += f",tpad=stop_mode=clone:stop_duration={clip['duration']},trim=duration={clip['duration']},setpts=PTS-STARTPTS"
+        audio_index = 0 if clip['audio'] else 1
+        filters = f"[0:v]{video_filter}[v];[{audio_index}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={clip['duration']},asetpts=PTS-STARTPTS[a]"
+        ffmpeg(args + ['-filter_complex', filters, '-map', '[v]', '-map', '[a]', '-t', str(clip['duration']),
+                      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-threads', '2', '-pix_fmt', 'yuv420p',
+                      '-c:a', 'aac', '-ar', '48000', '-ac', '2', f'clip-{index}.mp4'], root)
+    args, filters = [], []
+    for index in range(len(clips)):
+        args += ['-i', f'clip-{index}.mp4']
+        filters += [f'[{index}:v]settb=AVTB,setpts=PTS-STARTPTS[v{index}]', f'[{index}:a]asetpts=PTS-STARTPTS[a{index}]']
+    v, a = 'v0', 'a0'
+    end = clips[0]['duration']
+    for index, clip in enumerate(clips[1:], 1):
+        overlap = clip['transition']['seconds']
+        nv, na = f'joinedv{index}', f'joineda{index}'
+        if overlap:
+            filters += [f'[{v}][v{index}]xfade=transition={clip["transition"]["type"]}:duration={overlap}:offset={end-overlap}[{nv}]',
+                        f'[{a}][a{index}]acrossfade=d={overlap}:c1=tri:c2=tri[{na}]']
+        else:
+            filters += [f'[{v}][{a}][v{index}][a{index}]concat=n=2:v=1:a=1[{nv}][{na}]']
+        end += clip['duration'] - overlap
+        v, a = nv, na
+    ffmpeg(args + ['-filter_complex', ';'.join(filters), '-map', f'[{v}]', '-map', f'[{a}]', '-t', str(timeline['duration']),
+                  '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-pix_fmt', 'yuv420p', '-c:a', 'aac', 'assembled.mp4'], root)
+    style = timeline['style']
+    font = fonts().get(style['font'], {}).get('path') or store.path(style['font'])
+    args, filters, current = ['-i', 'assembled.mp4'], [], '0:v'
+    overlays = list(timeline['tracks']['text'])
+    for clip in clips:
+        if clip['caption']:
+            overlays.append({'text': clip['caption'], 'start': clip['start'], 'end': clip['start'] + clip['duration'], 'position': 'caption'})
+    index = 1
+    for overlay in overlays:
+        top = .15 if overlay['position'] == 'title' else .7
+        png = root / f'text-{index}.png'
+        layer = Image.new('RGBA', (width, height))
+        draw = ImageDraw.Draw(layer)
+        size = int(width * .065)
+        face = ImageFont.truetype(str(font), size)
+        lines = wrap(draw, overlay['text'], face, width * .82)
+        require(len(lines) <= 4, 'Shorten the title or caption to fit its safe area.')
+        for line_index, line in enumerate(lines):
+            y = int(height * top + line_index * size * 1.4)
+            line_width = draw.textlength(line, font=face)
+            draw.rectangle((width/2-line_width/2-width/30, y-size/5, width/2+line_width/2+width/30, y+size*1.2), fill=style['palette']['background'])
+            draw.text((width/2-line_width/2, y), line, font=face, fill=style['palette']['text'], anchor='lt')
+        layer.save(png)
+        args += ['-i', png.name]
+        output = f'overlay{index}'
+        filters.append(f"[{current}][{index}:v]overlay=enable='gte(t,{overlay['start']})*lt(t,{overlay['end']})'[{output}]")
+        current = output
+        index += 1
+    if style['logo']:
+        logo = root / 'logo.png'
+        with Image.open(store.path(style['logo'])) as image:
+            image.convert('RGBA').save(logo)
+        args += ['-i', logo.name]
+        filters += [f'[{index}:v]scale={width//5}:-1[logo]', f'[{current}][logo]overlay=W-w-{width//18}:{height//24}[branded]']
+        current = 'branded'
+        index += 1
+    accent = style['palette']['accent'].replace('#', '0x')
+    filters += [f'color=c={accent}:s={width}x{max(4,height//128)}:r=30:d={timeline["duration"]}[progress]',
+                f'[{current}][progress]overlay=x=\'-w+w*t/{timeline["duration"]}\':y=H-h[withprogress]']
+    current = 'withprogress'
+    audio = '0:a'
+    for music in timeline['tracks']['audio']:
+        args += ['-stream_loop', '-1', '-i', str(store.path(music['key']))]
+        filters += [f'[{index}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music["volume"]},atrim=duration={timeline["duration"]},afade=t=out:st={max(0,timeline["duration"]-1)}:d=1[music]']
+        if music['duck']:
+            filters += ['[0:a]asplit=2[voice][control]', '[music][control]sidechaincompress=threshold=0.025:ratio=8:attack=20:release=350[ducked]', '[voice][ducked]amix=inputs=2:duration=first:normalize=0[mixed]']
+        else:
+            filters += ['[0:a][music]amix=inputs=2:duration=first:normalize=0[mixed]']
+        audio = 'mixed'
+    filters.append(f'[{audio}]alimiter=limit=.95[finalaudio]')
+    video_map = f'[{current}]' if current != '0:v' else '0:v'
+    ffmpeg(args + ['-filter_complex', ';'.join(filters), '-map', video_map, '-map', '[finalaudio]',
+                  '-t', str(timeline['duration']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', '2',
+                  '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', 'output.mp4'], root)
+    output = root / 'output.mp4'
+    metadata = probe(output)
+    require(abs(metadata['duration'] - timeline['duration']) < .12, 'Export duration differs from the timeline.')
+    require((metadata['video']['width'], metadata['video']['height']) == (width, height), 'Export dimensions differ from the timeline.')
+    require(metadata['audio'], 'The export lost its audio stream.')
+    ffmpeg(['-i', str(output), '-frames:v', '1', 'thumbnail.jpg'], root)
+    return {'path': output, 'thumbnail': root / 'thumbnail.jpg', 'duration': metadata['duration'], 'width': width, 'height': height,
+            'checksum': checksum(output), 'review_required': ['Check crops and text placement', 'Listen to the final audio', 'Check permission for every person and media asset']}

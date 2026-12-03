@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "promo-countdown",
+  "name": "Promo countdown",
+  "description": "Make your next announcement stand out.",
+  "media": ["image", "video"],
+  "modes": ["mix", "song"],
+  "duration": 15,
+  "pace": "fast",
+  "transition": {
+    "type": "slideleft",
+    "seconds": 0.25
+  },
+  "effects": ["zoom"],
+  "text_style": "bold",
+  "music_mood": "energetic",
+  "media_slots": {
+    "min": 1,
+    "max": 40
+  }
+}

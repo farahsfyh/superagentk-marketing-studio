@@ -1,28 +1,1306 @@
-const $=id=>document.getElementById(id); let state={assets:[],jobs:[]};
-function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
-function markRequired(control,required=true){control.required=required;control.setAttribute('aria-required',String(required));const label=control.closest('label');let marker=label.querySelector('.required-marker');if(required&&!marker){marker=node('span',' *');marker.className='required-marker';marker.setAttribute('aria-hidden','true');label.insertBefore(marker,control);}else if(!required&&marker)marker.remove();}
-for(const id of ['project','version','title','cta','format','target','logo','font','background','text','licensed'])markRequired($(id));
-function message(text){$('message').textContent=text;}
-async function api(path,options={}){const res=await fetch(path,options);const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value;}
-function options(select,assets){const old=select.value;select.replaceChildren();for(const a of assets){const opt=node('option',a.name);opt.value=a.key;select.append(opt);}if(assets.some(a=>a.key===old))select.value=old;}
-function field(parent,label,type,value){const wrap=node('label',label);const el=node(type==='textarea'?'textarea':'input');if(type!=='textarea')el.type=type;if(type==='checkbox')el.checked=value;else el.value=value;wrap.append(el);parent.append(wrap);return el;}
-function addScene(){const box=node('div');box.className='scene';const grid=node('div');grid.className='grid';const wrap=node('label','Footage');const source=node('select');source.className='source';options(source,state.assets.filter(a=>a.kind==='footage'));wrap.append(source);grid.append(wrap);
-const start=field(grid,'In (seconds)','number',0),end=field(grid,'Out (seconds)','number',5);start.step=end.step='0.1';
-const caption=field(grid,'Caption (optional)','textarea','');const people=field(grid,'Visible people (comma-separated names)','text','');
-const facts=field(grid,'Speaker details: one Name | Title | Company per line','textarea','');
-const consent=field(grid,'I verified these identities and have permission to use their footage.','checkbox',false);
-const pause=field(grid,'I checked the cut boundaries.','checkbox',false);const mute=field(grid,'Mute this scene','checkbox',false);
-for(const control of [source,start,end,pause])markRequired(control);
-const updateSpeakerRequirements=()=>{const required=Boolean(people.value.trim()||facts.value.trim());markRequired(facts,required);markRequired(consent,required);};people.addEventListener('input',updateSpeakerRequirements);facts.addEventListener('input',updateSpeakerRequirements);
-box.data={source,start,end,caption,people,facts,consent,pause,mute};box.append(grid);
-for(const [label,action] of [['Move up',()=>{if(box.previousElementSibling)box.before(box.previousElementSibling);}],['Move down',()=>{if(box.nextElementSibling)box.after(box.nextElementSibling);}],['Remove',()=>box.remove()]]){const b=node('button',label);b.onclick=action;box.append(b);} $('scenes').append(box);}
-function plan(){const clips={},segments=[],people={},names=new Map();let personIndex=0;
-for(const box of $('scenes').children){const d=box.data;for(const line of d.facts.value.split('\n').filter(x=>x.trim())){const parts=line.split('|').map(x=>x.trim());if(parts.length!==3)throw Error('Speaker details need Name | Title | Company.');const [name,title,company]=parts;if(names.has(name)){const existing=people[names.get(name)];if(existing.title!==title||existing.company!==company)throw Error('Conflicting speaker details.');existing.consent=existing.consent&&d.consent.checked;existing.confirmed=existing.confirmed&&d.consent.checked;}else{const id='p'+(++personIndex);names.set(name,id);people[id]={name,title,company,confirmed:d.consent.checked,consent:d.consent.checked};}}}
-let i=0;for(const box of $('scenes').children){const d=box.data;if(!d.source.value)throw Error('Upload and select footage.');const clip='clip'+(++i);clips[clip]={original_key:d.source.value};const visible=d.people.value.split(',').map(x=>x.trim()).filter(Boolean).map(name=>{if(!names.has(name))throw Error('Add speaker details for '+name);return names.get(name);});const start=Number(d.start.value),end=Number(d.end.value);segments.push({clip,in:start,out:end,role:'broll',people:visible,pause_checked:d.pause.checked,audio:d.mute.checked?'mute':'speech',frame:'fit',captions:d.caption.value.trim()?[{start:0,end:end-start,text:d.caption.value.trim()}]:[]});}
-return {workspace_id:'local',project_id:$('project').value,version:Number($('version').value),template:'ad_cutdown',title:$('title').value,cta:$('cta').value,target_seconds:Number($('target').value),formats:[$('format').value],style:{background:$('background').value,text:$('text').value,accent:'#66b6ef',font_key:$('font').value,logo_key:$('logo').value,font_licensed:$('licensed').checked},clips,people,segments};}
-async function refresh(){state=await api('/api/state');$('assets').replaceChildren(...state.assets.map(a=>node('li',a.name+' · '+a.kind)));options($('logo'),state.assets.filter(a=>a.kind==='logo'));options($('font'),state.assets.filter(a=>a.kind==='font'));document.querySelectorAll('.source').forEach(s=>options(s,state.assets.filter(a=>a.kind==='footage')));
-const existing=new Map([...$('jobs').children].map(el=>[el.dataset.id,el]));for(const job of [...state.jobs].reverse()){const signature=JSON.stringify(job);if(existing.get(job.id)?.dataset.signature===signature)continue;const card=node('div');card.className='job';card.dataset.id=job.id;card.dataset.signature=signature;card.append(node('strong',`${job.plan.project_id} · v${job.plan.version} · ${job.format} · ${job.status.replaceAll('_',' ')}`));if(job.error)card.append(node('p',job.error));if(job.result){const url='/media/'+job.result.video_key;const video=node('video');video.controls=true;video.preload='metadata';video.src=url;card.append(video);const a=node('a','Download preview');a.className='download';a.href=url;a.download=job.plan.project_id+'-preview.mp4';card.append(a,node('p','Review required: '+job.result.review_required.join(', ')));}if(existing.has(job.id))existing.get(job.id).replaceWith(card);else $('jobs').prepend(card);}}
-$('upload').onchange=async event=>{try{for(const file of event.target.files){message('Uploading '+file.name+'…');await api('/api/assets?name='+encodeURIComponent(file.name),{method:'POST',headers:{'X-Editor-Request':'1'},body:file});}await refresh();message('Files uploaded.');}catch(e){message(e.message);}};
-$('add').onclick=addScene;$('render').onclick=async()=>{const b=$('render');b.disabled=true;try{const edit=plan();const latest=await api('/api/state');const saved=latest.jobs.filter(j=>j.plan.project_id===edit.project_id);const existing=saved.find(j=>j.plan.version===edit.version);if(existing&&(JSON.stringify(existing.plan)!==JSON.stringify(edit)||existing.status==='failed')){edit.version=Math.max(edit.version,...saved.map(j=>j.plan.version))+1;$('version').value=edit.version;}await api('/api/previews',{method:'POST',headers:{'X-Editor-Request':'1','Content-Type':'application/json'},body:JSON.stringify(edit)});message('Preview v'+edit.version+' queued. Watch the render status below.');await refresh();}catch(e){message(e.message);}finally{b.disabled=false;}};
-$('plan').onclick=()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(plan(),null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='edit-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
-refresh().then(addScene).catch(e=>message(e.message));setInterval(()=>refresh().catch(e=>message('Local server unavailable: '+e.message)),2500);
+const $ = (id) => document.getElementById(id);
+const app = $("app");
+let catalog,
+  state,
+  project,
+  screen = "home",
+  tabName = "style",
+  history = [],
+  playing = false,
+  time = 0,
+  lastTick = 0,
+  saveTimer,
+  toastTimer,
+  selectedClip = 0,
+  renderToken = 0;
+let compiledTimeline = null,
+  compiledSignature = "",
+  timelineTimer;
+const cache = new Map(),
+  fontCache = new Set();
+let musicPlayer = null;
+const mediaURL = (key) => "/media/" + key;
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function append(parent, ...children) {
+  parent.append(...children);
+  return parent;
+}
+function button(text, action, cls = "") {
+  const b = el("button", text, cls);
+  b.onclick = action;
+  return b;
+}
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 6000);
+}
+async function api(path, body) {
+  const r = await fetch(
+    path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Editor-Request": "1",
+          },
+          body: JSON.stringify(body),
+        },
+  );
+  const data = await r.json();
+  if (!r.ok)
+    throw Error(
+      data.error || "The local server could not complete this request.",
+    );
+  return data;
+}
+function asset(key) {
+  return state.assets.find((a) => a.key === key);
+}
+function selected() {
+  return (project?.media || [])
+    .map((item) => ({ ...asset(item.key), ...item }))
+    .filter((a) => a.kind === "image" || a.kind === "video");
+}
+function recipe() {
+  return (
+    catalog.templates.find((t) => t.id === project.template) ||
+    catalog.templates[0]
+  );
+}
+function compatible(t) {
+  const media = selected();
+  return (
+    media.length &&
+    media.every((a) => t.media.includes(a.kind)) &&
+    t.modes.includes(project.mode)
+  );
+}
+function snapshot() {
+  history.push(JSON.stringify(project));
+  if (history.length > 30) history.shift();
+}
+function change(update, rerender = false) {
+  snapshot();
+  update();
+  scheduleSave();
+  if (rerender) render();
+  else syncPreview();
+}
+function scheduleSave() {
+  requestTimeline();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => save(false), 650);
+}
+async function save(notify = true) {
+  if (!project) return;
+  try {
+    await api("/api/projects", project);
+    state.projects[project.id] = structuredClone(project);
+    if (notify) toast("Draft saved on this computer.");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+function fresh() {
+  project = {
+    id: crypto.randomUUID().replaceAll("-", ""),
+    name: "Untitled video",
+    mode: "mix",
+    template: "class-recap",
+    media: [],
+    duration: 30,
+    palette: "midnight",
+    font: catalog.fonts[0]?.id || "",
+    logo: null,
+    music: null,
+    title: "",
+    cta: "",
+  };
+  history = [];
+  time = 0;
+  selectedClip = 0;
+}
+function go(next) {
+  if (project && ["editor", "export"].includes(next) && !compatible(recipe())) {
+    next = "templates";
+    toast("Choose a template for your updated media.");
+  }
+  requestTimeline();
+  playing = false;
+  pauseSources();
+  screen = next;
+  render();
+  window.scrollTo(0, 0);
+}
+function newVideo(template) {
+  fresh();
+  if (template) {
+    project.template = template.id;
+    project.duration = template.duration;
+  }
+  go("upload");
+}
+function heading(title, description) {
+  const n = el("div", undefined, "page-head");
+  append(n, el("h1", title), el("p", description));
+  return n;
+}
+function steps() {
+  const nav = el("nav", undefined, "steps");
+  nav.setAttribute("aria-label", "Video creation steps");
+  ["upload", "mode", "templates", "editor", "export"].forEach((key, i) => {
+    const labels = [
+      "Your media",
+      "Choose a mode",
+      "Pick a template",
+      "Make it yours",
+      "Export",
+    ];
+    const b = button(
+      "",
+      () => {
+        if (key !== "upload" && !selected().length)
+          return toast("Add a photo or clip first.");
+        go(key);
+      },
+      key === screen ? "active" : "",
+    );
+    append(b, el("b", String(i + 1)), document.createTextNode(labels[i]));
+    nav.append(b);
+  });
+  return nav;
+}
+function previewVisual(parent, label, index = 0) {
+  const box = el("div", undefined, "card-preview");
+  const sources = selected();
+  const a = sources[index % sources.length];
+  if (a) {
+    const img = el("img");
+    img.src = mediaURL(a.thumbnail || a.proxy || a.key);
+    if (a.kind === "video") {
+      const v = el("video");
+      v.src = mediaURL(a.proxy || a.key);
+      v.muted = true;
+      v.loop = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      box.append(v);
+    } else box.append(img);
+  } else {
+    const art = el("div", label, "demo-art");
+    art.style.setProperty(
+      "--swatch",
+      ["#285c48", "#8b5e48", "#4a4977", "#305b6b", "#6f4a62", "#3b4e49"][
+        index % 6
+      ],
+    );
+    box.append(art);
+  }
+  box.append(el("span", label, "preview-label"));
+  parent.append(box);
+  return box;
+}
+function templateCard(t, index, choose, mini = false) {
+  const b = button(
+    "",
+    () => choose(t),
+    "card" + (project?.template === t.id ? " selected" : ""),
+  );
+  previewVisual(b, t.name, index);
+  const body = el("div", undefined, "card-body");
+  append(
+    body,
+    el("h3", t.name),
+    el("p", t.description),
+    el("span", t.duration + "s", "pill"),
+    el("span", t.pace, "pill"),
+  );
+  b.append(body);
+  return b;
+}
+function home() {
+  const hero = el("div", undefined, "hero");
+  const words = el("div");
+  append(
+    words,
+    el("div", "YOUR FOOTAGE. YOUR STORY.", "eyebrow"),
+    el("h1", "A good video starts with you."),
+    el(
+      "p",
+      "Bring your photos and clips. Choose a look. Make something worth sharing.",
+    ),
+    button("＋ New video", () => newVideo(), "primary"),
+  );
+  hero.append(words);
+  app.append(hero);
+  const head = el("div", undefined, "section-head");
+  append(
+    head,
+    el("h2", "Start with a little inspiration"),
+    el("small", "Six templates · Real media only"),
+  );
+  app.append(head);
+  const grid = el("div", undefined, "template-grid");
+  catalog.templates.forEach((t, i) =>
+    grid.append(templateCard(t, i, newVideo)),
+  );
+  app.append(grid);
+  app.append(el("h2", "Recent projects", "section-head"));
+  const recents = Object.values(state.projects || {}).reverse();
+  const recent = el("div", undefined, "recent-grid");
+  if (!recents.length)
+    recent.append(el("p", "Your saved projects will appear here."));
+  for (const p of recents) {
+    const c = el("div", undefined, "card recent");
+    append(
+      c,
+      el("h3", p.name || "Untitled video"),
+      el("small", `${p.media?.length || 0} media · ${p.duration || 30}s`),
+      button("Open project", () => {
+        project = structuredClone(p);
+        history = [];
+        time = 0;
+        go("editor");
+      }),
+    );
+    recent.append(c);
+  }
+  app.append(recent);
+  const earlier = state.jobs.filter((j) => !j.timeline && j.result);
+  if (earlier.length) {
+    const details = el("details");
+    details.append(el("summary", "Earlier previews (" + earlier.length + ")"));
+    for (const j of earlier.slice().reverse()) {
+      const row = el("div", undefined, "job");
+      const a = el(
+        "a",
+        (j.plan?.project_id || "Preview") +
+          " · v" +
+          (j.plan?.version || 1) +
+          " · Download",
+      );
+      a.href = mediaURL(j.result.video_key);
+      a.download = "earlier-preview.mp4";
+      row.append(a);
+      details.append(row);
+    }
+    app.append(details);
+  }
+}
+function mediaGrid(parent, items, library = false) {
+  const grid = el("div", undefined, "media-grid");
+  items.forEach((a, index) => {
+    const card = el("div", undefined, "media-card");
+    const img = el("img");
+    img.src = mediaURL(a.thumbnail || a.proxy || a.key);
+    img.alt = a.name;
+    card.append(img);
+    const body = el("div", undefined, "body");
+    append(
+      body,
+      el("div", a.name, "name"),
+      el(
+        "small",
+        a.kind === "video" ? `Clip · ${Math.round(a.duration || 0)}s` : "Photo",
+      ),
+    );
+    const controls = el("div", undefined, "actions");
+    if (library) {
+      controls.append(button("Add", () => addMedia(a), "small"));
+    } else {
+      controls.append(
+        button("←", () => move(index, -1), "small"),
+        button("→", () => move(index, 1), "small"),
+        button(
+          "Remove",
+          () =>
+            change(() => {
+              project.media.splice(index, 1);
+            }, true),
+          "small",
+        ),
+      );
+    }
+    append(body, controls);
+    append(card, body);
+    grid.append(card);
+  });
+  parent.append(grid);
+}
+function addMedia(a) {
+  change(
+    () =>
+      project.media.push({
+        id: crypto.randomUUID(),
+        key: a.key,
+        in: 0,
+        out: a.duration || undefined,
+        caption: "",
+      }),
+    true,
+  );
+}
+function move(i, d) {
+  if (i + d < 0 || i + d >= project.media.length) return;
+  change(() => {
+    const [item] = project.media.splice(i, 1);
+    project.media.splice(i + d, 0, item);
+  }, true);
+}
+function uploadScreen() {
+  app.append(
+    heading(
+      "What story are you bringing?",
+      "Add photos, clips, or a little of both. We’ll handle the first cut.",
+    ),
+  );
+  const drop = el("div", undefined, "dropzone");
+  append(
+    drop,
+    el("div", "↑", "drop-icon"),
+    el("h2", "Drop your media here"),
+    el("p", "JPG, PNG, WebP, MP4 or MOV · Up to 100 MB each"),
+    button("Choose photos & clips", () => $("media-upload").click(), "primary"),
+  );
+  drop.ondragover = (e) => {
+    e.preventDefault();
+    drop.classList.add("over");
+  };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => {
+    e.preventDefault();
+    drop.classList.remove("over");
+    upload(e.dataTransfer.files, "media");
+  };
+  app.append(drop);
+  const media = selected();
+  if (media.length) {
+    app.append(
+      el(
+        "h3",
+        `${media.filter((a) => a.kind === "image").length} photos · ${media.filter((a) => a.kind === "video").length} clips`,
+      ),
+    );
+    mediaGrid(app, media);
+  }
+  const library = state.assets.filter(
+    (a) =>
+      ["image", "video"].includes(a.kind) &&
+      !project.media.some((m) => m.key === a.key),
+  );
+  if (library.length) {
+    app.append(el("h3", "Already on this computer", "section-head"));
+    mediaGrid(app, library, true);
+  }
+  const footer = el("div", undefined, "footer-actions");
+  append(
+    footer,
+    el("small", "Originals stay on your computer."),
+    button(
+      "Choose a mode →",
+      () => {
+        if (!selected().length) return toast("Add at least one photo or clip.");
+        go("mode");
+      },
+      "primary",
+    ),
+  );
+  app.append(footer);
+}
+function modeScreen() {
+  app.append(
+    heading(
+      "What would you like to make?",
+      "Start with a direction. Your media stays with you if you change your mind.",
+    ),
+  );
+  const grid = el("div", undefined, "mode-grid");
+  const hasVideo = selected().some((a) => a.kind === "video");
+  catalog.modes
+    .filter((m) => m.id !== "soft" || hasVideo)
+    .forEach((m, i) => {
+      const c = button(
+        "",
+        () =>
+          change(() => {
+            project.mode = m.id;
+            if (!compatible(recipe())) {
+              const next = catalog.templates.find(compatible);
+              if (next) project.template = next.id;
+            }
+            go("templates");
+          }),
+        "card",
+      );
+      previewVisual(c, m.name, i);
+      const body = el("div", undefined, "card-body");
+      append(body, el("h3", m.name), el("p", m.description));
+      c.append(body);
+      grid.append(c);
+    });
+  app.append(
+    grid,
+    el(
+      "p",
+      "Music comes from your uploads. Automatic beat detection arrives in a later phase.",
+    ),
+  );
+}
+function chooseTemplate(t) {
+  change(() => {
+    project.template =
+      t.id; /* media, trims and user text deliberately stay intact */
+  }, false);
+  if (project.mode !== "mix" && !project.music) tabName = "music";
+  go("editor");
+}
+function gallery(parent, mini = false) {
+  const grid = el("div", undefined, mini ? "template-mini" : "template-grid");
+  catalog.templates
+    .filter(compatible)
+    .forEach((t, i) => grid.append(templateCard(t, i, chooseTemplate, mini)));
+  if (!grid.children.length)
+    grid.append(
+      el(
+        "p",
+        "No template fits this media mix. Change mode or add different media.",
+      ),
+    );
+  parent.append(grid);
+}
+function templateScreen() {
+  app.append(
+    heading(
+      "Choose the feeling.",
+      "Every template uses your own media. Swap looks any time.",
+    ),
+  );
+  const filters = el("div", undefined, "actions");
+  let pace = "all",
+    mood = "all";
+  const area = el("div");
+  const redraw = () => {
+    area.replaceChildren();
+    const grid = el("div", undefined, "template-grid");
+    catalog.templates
+      .filter(
+        (t) =>
+          compatible(t) &&
+          (pace === "all" || t.pace === pace) &&
+          (mood === "all" || t.music_mood === mood),
+      )
+      .forEach((t, i) =>
+        grid.append(
+          templateCard(t, i, (t) => {
+            project.duration = t.duration;
+            chooseTemplate(t);
+          }),
+        ),
+      );
+    area.append(grid);
+  };
+  for (const value of ["all", "fast", "normal", "relaxed"])
+    filters.append(
+      button(
+        value === "all" ? "All paces" : value,
+        () => {
+          pace = value;
+          redraw();
+        },
+        "small",
+      ),
+    );
+  const moods = el("select");
+  moods.setAttribute("aria-label", "Filter by music mood");
+  for (const value of [
+    "all",
+    ...new Set(catalog.templates.map((t) => t.music_mood)),
+  ]) {
+    const o = el("option", value === "all" ? "All moods" : value);
+    o.value = value;
+    moods.append(o);
+  }
+  moods.onchange = () => {
+    mood = moods.value;
+    redraw();
+  };
+  filters.append(moods);
+  app.append(
+    filters,
+    el(
+      "p",
+      selected().length +
+        " media ready. Select a template to preview your story.",
+    ),
+    area,
+  );
+  redraw();
+}
+function makeInput(parent, label, value, oninput, type = "text") {
+  const wrap = el("label", label);
+  const input = el("input");
+  input.type = type;
+  input.value = value ?? "";
+  input.oninput = () => {
+    oninput(type === "number" ? Number(input.value) : input.value);
+  };
+  wrap.append(input);
+  parent.append(wrap);
+  return input;
+}
+function editor() {
+  const head = el("div", undefined, "section-head");
+  append(
+    head,
+    el("h2", project.name),
+    append(
+      el("div", undefined, "actions"),
+      button("Undo", () => {
+        if (history.length) {
+          project = JSON.parse(history.pop());
+          scheduleSave();
+          render();
+        }
+      }),
+      button("Export video →", () => go("export"), "primary"),
+    ),
+  );
+  app.append(head);
+  const shell = el("div", undefined, "editor-shell");
+  const left = el("div");
+  left.append(stage());
+  const tl = el("div", undefined, "timeline");
+  append(
+    tl,
+    el("h3", "Your story"),
+    el(
+      "small",
+      recipe().name +
+        " · " +
+        project.duration +
+        " seconds · Tap a scene to preview",
+    ),
+  );
+  const strip = el("div", undefined, "timeline-strip");
+  selected().forEach((a, i) => {
+    const clip = button(
+      "",
+      () => {
+        selectedClip = i;
+        time = timeline()[i].start;
+        syncPreview();
+        if (tabName === "media") render();
+      },
+      "timeline-clip" + (i === selectedClip ? " active" : ""),
+    );
+    const img = el("img");
+    img.src = mediaURL(a.thumbnail || a.proxy || a.key);
+    append(clip, img, el("span", `Scene ${i + 1}`));
+    strip.append(clip);
+  });
+  tl.append(strip);
+  left.append(tl);
+  shell.append(left);
+  const panel = el("aside", undefined, "panel");
+  const tabs = el("div", undefined, "tabs");
+  for (const name of ["media", "templates", "text", "music", "style"])
+    tabs.append(
+      button(
+        name[0].toUpperCase() + name.slice(1),
+        () => {
+          tabName = name;
+          render();
+        },
+        tabName === name ? "active" : "",
+      ),
+    );
+  panel.append(tabs);
+  const body = el("div", undefined, "panel-body");
+  panelContent(body);
+  panel.append(body);
+  shell.append(panel);
+  app.append(shell);
+  syncPreview();
+}
+function panelContent(body) {
+  if (tabName === "templates") {
+    append(
+      body,
+      el("h3", "Try another look"),
+      el("p", "Your media, text and trims stay in place."),
+    );
+    gallery(body, true);
+    return;
+  }
+  if (tabName === "text") {
+    append(
+      body,
+      el("h3", "A few words, in your voice"),
+      el("p", "Leave text blank for a media-only edit."),
+    );
+    makeInput(body, "Opening title", project.title, (v) =>
+      change(() => (project.title = v)),
+    );
+    makeInput(body, "Call to action / end text", project.cta, (v) =>
+      change(() => (project.cta = v)),
+    );
+    makeInput(body, "Video name", project.name, (v) =>
+      change(() => (project.name = v)),
+    );
+    const item = project.media[selectedClip];
+    if (item)
+      makeInput(
+        body,
+        "Scene " + (selectedClip + 1) + " caption",
+        item.caption,
+        (v) => change(() => (item.caption = v)),
+      );
+    return;
+  }
+  if (tabName === "music") {
+    append(
+      body,
+      el("h3", "Set the soundtrack"),
+      el(
+        "p",
+        project.mode === "soft"
+          ? "Your original voices stay. Music gently dips under speech."
+          : "Choose your own track. We never add unlicensed library music.",
+      ),
+    );
+    body.append(button("Upload music", () => $("music-upload").click()));
+    body.append(
+      button(
+        "No music",
+        () =>
+          change(() => {
+            project.music = null;
+            project.mode = "mix";
+          }, true),
+        "quiet",
+      ),
+    );
+    state.assets
+      .filter((a) => a.kind === "audio")
+      .forEach((a) => {
+        body.append(
+          button(
+            (project.music === a.key ? "✓ " : "") + a.name,
+            () => change(() => (project.music = a.key), true),
+            "font-card",
+          ),
+        );
+      });
+    body.append(
+      el(
+        "p",
+        "With song uses evenly timed cuts in this phase. Automatic beat detection is coming later.",
+      ),
+    );
+    return;
+  }
+  if (tabName === "media") {
+    append(
+      body,
+      el("h3", "Keep the moments you love"),
+      el(
+        "p",
+        "Template pacing fills the full video. Short clips hold their last frame.",
+      ),
+    );
+    body.append(button("Add or reorder media", () => go("upload")));
+    const item = project.media[selectedClip],
+      a = item && asset(item.key);
+    if (a) {
+      body.append(el("h3", "Scene " + (selectedClip + 1), "section-head"));
+      if (a.kind === "video") {
+        const start = makeInput(
+          body,
+          "Start of chosen section",
+          item.in || 0,
+          (v) =>
+            change(
+              () =>
+                (item.in = Math.max(
+                  0,
+                  Math.min(v, (item.out || a.duration) - 0.1),
+                )),
+            ),
+          "range",
+        );
+        start.min = 0;
+        start.max = a.duration;
+        start.step = 0.1;
+        const end = makeInput(
+          body,
+          "End of chosen section",
+          item.out || a.duration,
+          (v) =>
+            change(
+              () =>
+                (item.out = Math.max(
+                  (item.in || 0) + 0.1,
+                  Math.min(v, a.duration),
+                )),
+            ),
+          "range",
+        );
+        end.min = 0;
+        end.max = a.duration;
+        end.step = 0.1;
+        body.append(
+          el(
+            "small",
+            "Drag to choose the source section. The template controls its time in the story.",
+          ),
+        );
+      }
+      body.append(
+        button("Move earlier", () => move(selectedClip, -1)),
+        button("Move later", () => move(selectedClip, 1)),
+      );
+    }
+    return;
+  }
+  append(
+    body,
+    el("h3", "Make it feel like you"),
+    el("p", "One tap changes the look, not your story."),
+  );
+  body.append(el("h3", "Colour theme"));
+  const palettes = el("div", undefined, "palette-grid");
+  catalog.palettes.forEach((p) => {
+    const b = button(
+      "",
+      () => change(() => (project.palette = p.id), true),
+      "palette" + (project.palette === p.id ? " selected" : ""),
+    );
+    b.title = p.name;
+    b.setAttribute("aria-label", p.name + " colour theme");
+    const sw = el("span", undefined, "swatches");
+    for (const c of [p.background, p.text, p.accent]) {
+      const i = el("i");
+      i.style.background = c;
+      sw.append(i);
+    }
+    b.append(sw);
+    palettes.append(b);
+  });
+  body.append(palettes, el("h3", "Font"));
+  const fontChoices = [
+    ...catalog.fonts,
+    ...state.assets
+      .filter((a) => a.kind === "font")
+      .map((a) => ({ id: a.key, name: a.name })),
+  ];
+  fontChoices.forEach((f) => {
+    loadFont(f.id);
+    const b = button(
+      "",
+      () => change(() => (project.font = f.id), true),
+      "font-card" + (project.font === f.id ? " selected" : ""),
+    );
+    b.style.fontFamily = fontFamily(f.id);
+    append(b, el("strong", "Make a little magic."), el("small", f.name));
+    body.append(b);
+  });
+  body.append(
+    button("Upload your font", () => $("font-upload").click(), "small"),
+  );
+  body.append(
+    el("h3", "Logo", "section-head"),
+    button("Upload a logo", () => $("logo-upload").click(), "small"),
+    button("No logo", () => change(() => (project.logo = null), true), "quiet"),
+  );
+  state.assets
+    .filter((a) => a.kind === "logo")
+    .forEach((a) =>
+      body.append(
+        button(
+          (project.logo === a.key ? "✓ " : "") + a.name,
+          () => change(() => (project.logo = a.key), true),
+          "font-card",
+        ),
+      ),
+    );
+  body.append(el("h3", "Length", "section-head"));
+  const row = el("div", undefined, "actions");
+  for (const sec of [15, 30, 60])
+    row.append(
+      button(
+        sec + " sec",
+        () => change(() => (project.duration = sec), true),
+        project.duration === sec ? "primary small" : "small",
+      ),
+    );
+  body.append(row, el("p", "Vertical 9:16 · 1080 × 1920 export"));
+}
+function requestTimeline() {
+  clearTimeout(timelineTimer);
+  timelineTimer = setTimeout(async () => {
+    if (!project?.media.length) return;
+    const sig = JSON.stringify(project);
+    try {
+      const result = await api("/api/timeline", project);
+      if (sig === JSON.stringify(project)) {
+        compiledTimeline = result;
+        compiledSignature = sig;
+        syncPreview();
+      }
+    } catch (e) {
+      /* Incomplete drafts stay editable; export displays validation errors. */
+    }
+  }, 100);
+}
+function timeline() {
+  if (compiledTimeline && compiledSignature === JSON.stringify(project)) {
+    const tracks = compiledTimeline.tracks;
+    return [...tracks.video, ...tracks.image]
+      .sort((a, b) => a.start - b.start)
+      .map((c) => ({ ...asset(c.key), ...c, overlap: c.transition.seconds }));
+  }
+  if (!project?.media.length) return [];
+  const count = project.media.length;
+  const overlap =
+    count > 1
+      ? Math.min(recipe().transition.seconds, project.duration / count / 4)
+      : 0;
+  const duration = (project.duration + overlap * (count - 1)) / count;
+  return selected().map((a, i) => ({
+    ...a,
+    start: i * (duration - overlap),
+    duration,
+    overlap: i ? overlap : 0,
+  }));
+}
+function stage() {
+  const stage = el("div", undefined, "stage");
+  const canvas = el("canvas");
+  canvas.id = "preview";
+  canvas.width = 360;
+  canvas.height = 640;
+  canvas.setAttribute("aria-label", "Live preview of your timeline");
+  stage.append(canvas);
+  const controls = el("div", undefined, "player-controls");
+  const play = button(playing ? "Pause" : "Play", () => {
+    playing = !playing;
+    if (playing) lastTick = performance.now();
+    else pauseSources();
+    play.textContent = playing ? "Pause" : "Play";
+  });
+  play.id = "play";
+  const range = el("input");
+  range.type = "range";
+  range.min = 0;
+  range.max = project.duration;
+  range.step = 0.05;
+  range.value = time;
+  range.setAttribute("aria-label", "Preview position");
+  range.oninput = () => {
+    time = Number(range.value);
+    syncPreview();
+  };
+  range.id = "scrub";
+  const stamp = el("span", `${time.toFixed(1)} / ${project.duration}s`, "time");
+  stamp.id = "stamp";
+  append(controls, play, range, stamp);
+  append(
+    stage,
+    controls,
+    el(
+      "small",
+      "Live layout preview · Export renders the full-quality timeline.",
+    ),
+  );
+  return stage;
+}
+function fontFamily(id) {
+  return "editor-" + id.replace(/[^a-zA-Z0-9]/g, "");
+}
+function loadFont(id) {
+  if (fontCache.has(id)) return;
+  fontCache.add(id);
+  const url = catalog.fonts.some((f) => f.id === id)
+    ? "/fonts/" + id
+    : mediaURL(id);
+  const face = new FontFace(fontFamily(id), `url("${url}")`);
+  face
+    .load()
+    .then((f) => {
+      document.fonts.add(f);
+      syncPreview();
+    })
+    .catch(() => {
+      fontCache.delete(id);
+    });
+}
+function source(a) {
+  if (cache.has(a.key)) return cache.get(a.key);
+  let n;
+  if (a.kind === "video") {
+    n = document.createElement("video");
+    n.src = mediaURL(a.proxy || a.key);
+    n.playsInline = true;
+    n.preload = "auto";
+    n.muted = true;
+    n.onloadeddata = syncPreview;
+  } else {
+    n = new Image();
+    n.src = mediaURL(a.kind === "logo" ? a.key : a.proxy || a.key);
+    n.onload = syncPreview;
+  }
+  cache.set(a.key, n);
+  return n;
+}
+function pauseSources() {
+  for (const n of cache.values()) if (n instanceof HTMLVideoElement) n.pause();
+  if (musicPlayer) musicPlayer.pause();
+}
+function drawSource(ctx, a, local, alpha = 1, offset = 0) {
+  const n = source(a);
+  if (n instanceof HTMLVideoElement) {
+    const desired = Math.min(
+      (a.in || 0) + local,
+      (a.out || a.duration || local) - 0.04,
+    );
+    if (Math.abs(n.currentTime - desired) > 0.25)
+      n.currentTime = Math.max(0, desired);
+    n.muted = !playing || project.mode === "song" || !a.audio;
+    if (playing && local < (a.out || a.duration) - (a.in || 0))
+      n.play().catch(() => {});
+    else n.pause();
+    if (n.readyState < 2) return;
+  } else if (!n.complete || !n.naturalWidth) return;
+  const w = n.videoWidth || n.naturalWidth,
+    h = n.videoHeight || n.naturalHeight;
+  const zoom = recipe().effects.includes("zoom")
+    ? 1 + 0.08 * Math.min(1, local / a.duration)
+    : 1;
+  const scale = Math.max(360 / w, 640 / h) * zoom;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.filter = recipe().effects.includes("mono")
+    ? "grayscale(1)"
+    : recipe().effects.includes("warm")
+      ? "sepia(.13)"
+      : "none";
+  ctx.drawImage(
+    n,
+    (360 - w * scale) / 2 + offset,
+    (640 - h * scale) / 2,
+    w * scale,
+    h * scale,
+  );
+  ctx.restore();
+}
+function drawWords(ctx, text, y, palette) {
+  if (!text) return;
+  ctx.save();
+  ctx.font = `${Math.round(360 * 0.065)}px "${fontFamily(project.font)}",sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  let lines = [],
+    line = "";
+  for (const char of text) {
+    if (ctx.measureText(line + char).width > 295) {
+      lines.push(line);
+      line = "";
+    }
+    line += char;
+  }
+  if (line) lines.push(line);
+  lines.slice(0, 4).forEach((line, i) => {
+    const yy = y + i * 33,
+      w = ctx.measureText(line).width;
+    ctx.fillStyle = palette.background;
+    ctx.globalAlpha = 0.92;
+    ctx.fillRect(180 - w / 2 - 12, yy - 5, w + 24, 32);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = palette.text;
+    ctx.fillText(line, 180, yy);
+  });
+  ctx.restore();
+}
+function syncPreview() {
+  const canvas = $("preview");
+  if (!canvas || !project) return;
+  time = Math.max(0, Math.min(time, project.duration - 0.001));
+  loadFont(project.font);
+  const ctx = canvas.getContext("2d");
+  const palette =
+    catalog.palettes.find((p) => p.id === project.palette) ||
+    catalog.palettes[0];
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(0, 0, 360, 640);
+  const clips = timeline();
+  let active = clips.filter(
+    (a) => time >= a.start && time < a.start + a.duration,
+  );
+  if (!active.length && clips.length) active = [clips.at(-1)];
+  const activeKeys = new Set(active.map((a) => a.key));
+  for (const [key, n] of cache)
+    if (n instanceof HTMLVideoElement && !activeKeys.has(key)) n.pause();
+  active.forEach((a, i) => {
+    const progress =
+      i > 0 && a.overlap ? Math.min(1, (time - a.start) / a.overlap) : 1;
+    const slide = recipe().transition.type === "slideleft" && i > 0;
+    drawSource(
+      ctx,
+      a,
+      Math.max(0, time - a.start),
+      slide ? 1 : progress,
+      slide ? 360 * (1 - progress) : 0,
+    );
+  });
+  if (active[0]?.caption) drawWords(ctx, active[0].caption, 640 * 0.7, palette);
+  if (time < 3) drawWords(ctx, project.title, 640 * 0.15, palette);
+  if (time >= project.duration - 3)
+    drawWords(ctx, project.cta, 640 * 0.7, palette);
+  if (project.logo) {
+    const a = asset(project.logo);
+    if (a) {
+      const logo = source(a);
+      if (logo.complete && logo.naturalWidth) {
+        const w = 72,
+          h = (w * logo.naturalHeight) / logo.naturalWidth;
+        ctx.drawImage(logo, 360 - w - 20, 640 / 24, w, h);
+      }
+    }
+  }
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(0, 635, 360 * (time / project.duration), 5);
+  if ($("scrub")) $("scrub").value = time;
+  if ($("stamp"))
+    $("stamp").textContent = `${time.toFixed(1)} / ${project.duration}s`;
+  if (project.music && playing) {
+    if (!musicPlayer || musicPlayer.dataset.key !== project.music) {
+      musicPlayer?.pause();
+      musicPlayer = new Audio(mediaURL(project.music));
+      musicPlayer.dataset.key = project.music;
+      musicPlayer.loop = true;
+    }
+    if (
+      musicPlayer.duration &&
+      Math.abs(musicPlayer.currentTime - (time % musicPlayer.duration)) > 0.4
+    )
+      musicPlayer.currentTime = time % musicPlayer.duration;
+    musicPlayer.volume = project.mode === "soft" ? 0.1 : 0.65;
+    musicPlayer.play().catch(() => {});
+  } else musicPlayer?.pause();
+}
+function animate(now) {
+  if (playing && project) {
+    time += (now - lastTick) / 1000;
+    if (time >= project.duration) time = 0;
+    lastTick = now;
+  }
+  if ((screen === "editor" || screen === "export") && project) syncPreview();
+  requestAnimationFrame(animate);
+}
+function exportScreen() {
+  app.append(
+    heading(
+      "Your story, ready to go.",
+      "Take one last look, then export a full-quality vertical MP4.",
+    ),
+  );
+  const layout = el("div", undefined, "export-layout");
+  layout.append(stage());
+  const fields = el("div", undefined, "export-fields");
+  append(
+    fields,
+    el("h2", "Export settings"),
+    el("p", "MP4 · 1080 × 1920 · 9:16 · " + project.duration + " seconds"),
+  );
+  makeInput(fields, "File name", project.name, (v) =>
+    change(() => (project.name = v)),
+  );
+  const consent = {};
+  function check(key, text) {
+    const label = el("label", undefined, "check"),
+      input = el("input");
+    input.type = "checkbox";
+    input.required = true;
+    input.setAttribute("aria-required", "true");
+    label.append(input, el("span", text));
+    label.lastChild.append(el("span", " *", "required-marker"));
+    input.onchange = () => (consent[key] = input.checked);
+    fields.append(label);
+  }
+  check(
+    "media",
+    "I have permission to use this media and show everyone visible.",
+  );
+  if (project.music) check("music", "I have permission to use this music.");
+  if (!catalog.fonts.some((f) => f.id === project.font))
+    check("font", "I have permission to use my uploaded font.");
+  append(
+    fields,
+    button(
+      "Export MP4",
+      async () => {
+        try {
+          const job = await api("/api/exports", { draft: project, consent });
+          toast("Export started. You can keep editing.");
+          await poll();
+        } catch (e) {
+          toast(e.message);
+        }
+      },
+      "primary",
+    ),
+    button("Save as draft", () => save()),
+    el(
+      "div",
+      "Check crops, text placement and the final audio before sharing. This phase does not automate face tracking, captions or PRD quality approval.",
+      "muted-note",
+    ),
+  );
+  layout.append(fields);
+  app.append(layout);
+  app.append(el("h2", "Your exports", "section-head"));
+  const jobs = el("div");
+  jobs.id = "jobs";
+  app.append(jobs);
+  renderJobs();
+}
+function renderJobs() {
+  const container = $("jobs");
+  if (!container) return;
+  const jobs = state.jobs
+    .filter((j) => j.timeline?.project_id === project.id)
+    .slice()
+    .reverse();
+  if (!jobs.length) {
+    container.replaceChildren(el("p", "Your exports will appear here."));
+    return;
+  }
+  const old = new Map([...container.children].map((n) => [n.dataset.id, n]));
+  if (!container.querySelector(".job")) container.replaceChildren();
+  for (const j of jobs) {
+    const sig = JSON.stringify(j);
+    if (old.get(j.id)?.dataset.sig === sig) continue;
+    const box = el("div", undefined, "job");
+    box.dataset.id = j.id;
+    box.dataset.sig = sig;
+    append(
+      box,
+      el("h3", `${j.name} · v${j.version}`),
+      el(
+        "p",
+        j.status === "ready_for_review"
+          ? "Ready to download"
+          : j.status === "rendering"
+            ? "Rendering your full-quality video…"
+            : j.status === "queued"
+              ? "Queued for export"
+              : j.error || "Export failed",
+      ),
+    );
+    if (j.result) {
+      const v = el("video");
+      v.src = mediaURL(j.result.video_key);
+      v.controls = true;
+      v.preload = "metadata";
+      const a = el("a", "Download MP4", "download");
+      a.href = v.src;
+      a.download = (j.name || "video") + ".mp4";
+      append(box, v, a);
+    }
+    if (old.has(j.id)) old.get(j.id).replaceWith(box);
+    else container.append(box);
+  }
+}
+function render() {
+  renderToken++;
+  app.replaceChildren();
+  if (screen === "home") {
+    home();
+    return;
+  }
+  app.append(steps());
+  if (screen === "upload") uploadScreen();
+  else if (screen === "mode") modeScreen();
+  else if (screen === "templates") templateScreen();
+  else if (screen === "editor") editor();
+  else if (screen === "export") exportScreen();
+}
+async function upload(files, role) {
+  const inputFiles = [...files];
+  if (!inputFiles.length) return;
+  app.classList.add("loading");
+  try {
+    for (const file of inputFiles) {
+      toast("Preparing " + file.name + "…");
+      const r = await fetch(
+        "/api/assets?name=" + encodeURIComponent(file.name) + "&role=" + role,
+        { method: "POST", headers: { "X-Editor-Request": "1" }, body: file },
+      );
+      const a = await r.json();
+      if (!r.ok) throw Error(a.error);
+      state.assets.push(a);
+      if (role === "media")
+        project.media.push({
+          id: crypto.randomUUID(),
+          key: a.key,
+          in: 0,
+          out: a.duration || undefined,
+          caption: "",
+        });
+      else if (role === "music") project.music = a.key;
+      else if (role === "logo") project.logo = a.key;
+      else project.font = a.key;
+    }
+    scheduleSave();
+    render();
+    toast("Your files are ready.");
+  } catch (e) {
+    render();
+    toast(e.message);
+  } finally {
+    app.classList.remove("loading");
+  }
+}
+async function poll() {
+  state = await api("/api/state");
+  renderJobs();
+}
+for (const [id, role] of [
+  ["media-upload", "media"],
+  ["music-upload", "music"],
+  ["logo-upload", "logo"],
+  ["font-upload", "font"],
+])
+  $(id).onchange = (e) => {
+    upload(e.target.files, role);
+    e.target.value = "";
+  };
+$("home").onclick = (e) => {
+  e.preventDefault();
+  save(false);
+  go("home");
+};
+$("save").onclick = () => save();
+(async () => {
+  try {
+    [catalog, state] = await Promise.all([
+      api("/api/catalog"),
+      api("/api/state"),
+    ]);
+    state.projects ||= {};
+    render();
+    requestAnimationFrame(animate);
+    setInterval(() => poll().catch(() => {}), 2500);
+  } catch (e) {
+    app.append(el("p", e.message));
+  }
+})();

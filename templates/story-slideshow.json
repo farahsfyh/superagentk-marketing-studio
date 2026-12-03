@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "story-slideshow",
+  "name": "Story slideshow",
+  "description": "A little space for every memory.",
+  "media": ["image"],
+  "modes": ["mix", "song"],
+  "duration": 30,
+  "pace": "relaxed",
+  "transition": {
+    "type": "fade",
+    "seconds": 0.6
+  },
+  "effects": ["zoom", "warm"],
+  "text_style": "editorial",
+  "music_mood": "gentle",
+  "media_slots": {
+    "min": 1,
+    "max": 40
+  }
+}
