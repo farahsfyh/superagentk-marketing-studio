@@ -77,6 +77,33 @@ class Demo:
         temporary.write_text(json.dumps(self.state, indent=2), encoding='utf-8')
         temporary.replace(self.record)
 
+    def install_template_previews(self, source):
+        """Register private rendered examples; never add user media to the repo."""
+        source = Path(source).resolve()
+        installed = {}
+        for recipe in recipes():
+            name = recipe['id']
+            movie, poster = source / (name + '.mp4'), source / (name + '.jpg')
+            require(movie.is_file() and poster.is_file(), f'Missing rendered preview for {name}.')
+            info = probe(movie)
+            require(0 < info['duration'] <= 95, 'Invalid template preview length.')
+            keys = {'video_key': f'local/template-previews/{name}.mp4', 'thumbnail_key': f'local/template-previews/{name}.jpg'}
+            self.store.upload(keys['video_key'], movie, 'video/mp4')
+            self.store.upload(keys['thumbnail_key'], poster, 'image/jpeg')
+            installed[name] = keys
+        with self.lock:
+            self.state['template_previews'] = installed
+            self.save()
+
+    def template_catalog(self):
+        with self.lock:
+            templates = recipes()
+            for recipe in templates:
+                entry = self.state.get('template_previews', {}).get(recipe['id'])
+                if entry and all(self.store.path(key).is_file() for key in entry.values()):
+                    recipe['preview'] = {'video': '/media/' + entry['video_key'], 'poster': '/media/' + entry['thumbnail_key']}
+            return templates
+
     def submit(self, plan):
         validate(plan)
         require(plan['workspace_id'] == 'local', 'Use the local workspace.')
@@ -166,7 +193,7 @@ def handler(demo):
             try:
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Open this demo using its 127.0.0.1 address.')
                 if route == '/api/catalog':
-                    return self.reply(200, {'templates': recipes(), 'modes': MODES, 'palettes': PALETTES,
+                    return self.reply(200, {'templates': demo.template_catalog(), 'modes': MODES, 'palettes': PALETTES,
                                             'fonts': [{'id': f['id'], 'name': f['name']} for f in fonts().values()]})
                 if route.startswith('/fonts/'):
                     selected_font = fonts().get(route[7:])
@@ -181,6 +208,8 @@ def handler(demo):
                         allowed = {a[field] for a in demo.state['assets'] for field in ('key', 'proxy', 'thumbnail') if a.get(field)}
                         for job in demo.state['jobs']:
                             allowed.update(job.get('result', {}).get(k, '') for k in ('video_key', 'thumbnail_key'))
+                        for entry in demo.state.get('template_previews', {}).values():
+                            allowed.update(entry.values())
                     require(key in allowed, 'Unknown media.')
                     path = demo.store.path(key)
                 else:
@@ -293,11 +322,14 @@ def main():
     parser.add_argument('--data', type=Path, default=Path('.editor-local'))
     parser.add_argument('--ffmpeg')
     parser.add_argument('--ffprobe')
+    parser.add_argument('--template-previews', type=Path, help='Install six locally rendered template examples at startup.')
     args = parser.parse_args()
     for name in ('ffmpeg', 'ffprobe'):
         if getattr(args, name):
             os.environ[name.upper()] = getattr(args, name)
     demo = Demo(args.data)
+    if args.template_previews:
+        demo.install_template_previews(args.template_previews)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), handler(demo))
     print(f'Local Video Editor: http://127.0.0.1:{args.port}', flush=True)
     try:

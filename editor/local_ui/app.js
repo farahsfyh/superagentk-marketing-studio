@@ -274,14 +274,46 @@ function templateCard(t, index, choose, mini = false) {
     undefined,
     "card" + (project?.template === t.id ? " selected" : ""),
   );
-  const visual = button(
-    "",
-    () => startTemplatePreview(t, choose),
-    "preview-trigger",
-  );
-  visual.setAttribute("aria-label", "Preview " + t.name);
-  const box = previewVisual(visual, "▶ Preview template", index);
-  box.classList.add("look-" + t.id);
+  let visual;
+  if (t.preview) {
+    visual = el("div", undefined, "card-preview rendered-preview");
+    const video = el("video");
+    video.src = t.preview.video;
+    video.poster = t.preview.poster;
+    video.controls = true;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.setAttribute("aria-label", t.name + " rendered template preview");
+    const visibility = new IntersectionObserver(
+      (entries) => {
+        if (!video.isConnected) {
+          visibility.disconnect();
+          return;
+        }
+        for (const entry of entries) {
+          if (entry.isIntersecting) video.play().catch(() => {});
+          else video.pause();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    visibility.observe(video);
+    visual.append(
+      video,
+      el("span", "Rendered example · muted", "rendered-caption"),
+    );
+  } else {
+    visual = button(
+      "",
+      () => startTemplatePreview(t, choose),
+      "preview-trigger",
+    );
+    visual.setAttribute("aria-label", "Preview " + t.name);
+    const box = previewVisual(visual, "▶ Preview template", index);
+    box.classList.add("look-" + t.id);
+  }
   const body = el("div", undefined, "card-body");
   append(body, el("h3", t.name), el("p", t.description));
   append(
@@ -293,7 +325,11 @@ function templateCard(t, index, choose, mini = false) {
   const actions = el("div", undefined, "template-actions");
   append(
     actions,
-    button("Preview template", () => startTemplatePreview(t, choose), "small"),
+    button(
+      t.preview ? "Try on my media" : "Preview template",
+      () => startTemplatePreview(t, choose),
+      "small",
+    ),
     button("Use template", () => choose(t), "small primary"),
   );
   body.append(actions);
