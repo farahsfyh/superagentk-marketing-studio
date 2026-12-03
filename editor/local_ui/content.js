@@ -138,6 +138,7 @@ function contentDetails() {
   }
   const form = el("form", undefined, "content-form");
   const brand = el("select");
+  brand.required = true;
   for (const kit of Object.values(kits)) {
     const option = el("option", kit.profile.business_name || kit.name);
     option.value = kit.id;

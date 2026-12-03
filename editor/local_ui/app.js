@@ -1,5 +1,34 @@
 const $ = (id) => document.getElementById(id);
 const app = $("app");
+// Async screens and conditional fields share the same required-field treatment.
+function showRequiredFieldMarkers() {
+  for (const control of app.querySelectorAll('[aria-required="true"]:not([required])')) {
+    control.removeAttribute("aria-required");
+  }
+  for (const marker of app.querySelectorAll(".auto-required-marker")) {
+    if (!marker.closest("label")?.querySelector("[required]")) marker.remove();
+  }
+  for (const control of app.querySelectorAll("input[required], select[required], textarea[required]")) {
+    if (control.type === "hidden") continue;
+    control.setAttribute("aria-required", "true");
+    const label = control.closest("label");
+    if (!label || label.querySelector(".required-marker")) continue;
+    let title = [...label.children].find(child => child.tagName === "SPAN");
+    if (!title) {
+      title = document.createElement("span");
+      for (const node of [...label.childNodes]) if (node.nodeType === Node.TEXT_NODE) title.append(node);
+      label.prepend(title);
+    }
+    const marker = document.createElement("span");
+    marker.className = "required-marker auto-required-marker";
+    marker.textContent = " *";
+    marker.setAttribute("aria-hidden", "true");
+    title.append(marker);
+  }
+}
+new MutationObserver(showRequiredFieldMarkers).observe(app, {
+  childList: true, subtree: true, attributes: true, attributeFilter: ["required"],
+});
 let catalog,
   starterTemplates,
   state,

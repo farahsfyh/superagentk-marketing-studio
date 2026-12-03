@@ -49,6 +49,7 @@ function renderCampaigns() {
       : "Off · Enable a rule to plan next week’s posts every Monday in Kuala Lumpur."));
     const brief = weekly ? null : campaignField(body, "Campaign brief", "textarea");
     if (brief) {
+      brief.required = true;
       brief.maxLength = 500;
       brief.placeholder = "Raya promo, 20% off all courses, 1–14 March 2027, 3 posts a week";
     }
@@ -57,6 +58,7 @@ function renderCampaigns() {
     const rate = campaignField(body, "Posts per week", "number", weekly ? rule.rate || 3 : "");
     rate.min = 1;
     rate.max = 7;
+    rate.required = weekly;
     const platformBox = el("fieldset");
     platformBox.append(el("legend", "Platforms"));
     const picks = platforms.map(platform => [platform, contentCheck(platformBox, platform,
@@ -73,6 +75,11 @@ function renderCampaigns() {
       const fields = template.inputs.map(field => [field.id, campaignField(details,
         field.label + (field.required ? " (required)" : ""), field.type === "date" ? "date" : "text",
         weekly ? rule.inputs?.[template.id]?.[field.id] || "" : "")]);
+      const showRequirements = () => fields.forEach(([id, control]) => {
+        control.required = selected.checked && template.inputs.find(field => field.id === id).required;
+      });
+      selected.addEventListener("change", showRequirements);
+      showRequirements();
       recipes.append(details);
       choices.push([template.id, selected, fields, details]);
     }
@@ -80,6 +87,8 @@ function renderCampaigns() {
     const permission = contentCheck(body, "I have permission to use the Brand Profile photos.",
       Boolean(weekly && rule.permission), () => {});
     const reviewed = weekly ? contentCheck(body, "I reviewed the weekly templates and inputs.", false, () => {}) : null;
+    permission.required = true;
+    if (reviewed) reviewed.required = true;
     const read = () => {
       const selected = choices.filter(([, input]) => input.checked);
       return {
