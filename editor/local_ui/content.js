@@ -118,6 +118,7 @@ async function contentAction(action) {
     buttons.forEach(button => { button.disabled = false; });
     if (resultId && screen === "content-result") refreshContentResult();
     refreshQueue();
+    if (state.campaign_version) refreshCampaigns();
   }
 }
 
@@ -583,6 +584,9 @@ function refreshQueue() {
         actions.append(button("Approve", () => contentAction(async () => {
           state.content_items[item.id] = await api("/api/content/approve", { id: item.id });
         }), "quiet"));
+      }
+      if (item.campaign && !item.delivery_copy && !item.post_id) {
+        actions.append(button("Approve planned times", () => change("schedule", {approve: true, planned: true})));
       }
       actions.append(queueSchedule(item, options[item.workspace_id], change));
       if (item.status === "scheduled") actions.append(button("Unschedule", () => change("unschedule"), "quiet"));

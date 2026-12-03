@@ -140,12 +140,44 @@ class PostQueue:
             item.pop(field, None)
 
     def auto_schedule(self, item):
-        if self.approval_mode(item) != 'auto':
+        if self.approval_mode(item) != 'auto' or item.get('campaign_revision'):
             return
         try:
-            self.schedule(item, self.now(), approval='auto')
+            if item.get('campaign'):
+                if item['campaign']['source'] == 'weekly' and not self.demo.state['campaign_rules'].get(
+                        item['workspace_id'], {}).get('enabled'):
+                    return
+                return self.schedule_campaign(item, 'auto')
+            else:
+                self.schedule(item, self.now(), approval='auto')
         except PlanError as error:
             item['post_error'] = str(error)
+
+    def schedule_campaign(self, item, approval):
+        groups = item['campaign']['deliveries']
+        _, enabled = self.settings(item['workspace_id'])
+        require(all(set(group['platforms']) <= set(enabled) for group in groups),
+                'The workspace publishing platforms changed. Review the planned platforms.')
+        require(all(utc(group['schedule_at']) > utc(self.now()) for group in groups),
+                'A planned publishing time has passed. Review and choose a new time.')
+        # Stage every group before applying any changes. All groups share the same rendered media.
+        staged = [copy.deepcopy(item)]
+        items = self.demo.state['content_items']
+        sequence = self.demo.state['queue_sequence']
+        try:
+            for index, group in enumerate(groups):
+                if index:
+                    staged.append({**copy.deepcopy(item), 'id': f"{item['id']}-{index}",
+                                   'delivery_copy': True})
+                    require(staged[-1]['id'] not in items, 'This campaign already has scheduled deliveries.')
+                self.schedule(staged[-1], group['schedule_at'], group['platforms'], approval)
+        except PlanError:
+            self.demo.state['queue_sequence'] = sequence
+            raise
+        item.update(staged[0])
+        copies = {copy_item['id']: copy_item for copy_item in staged[1:]}
+        items.update(copies)
+        return copies
 
     def change(self, payload, operation):
         require(isinstance(payload, dict) and isinstance(payload.get('id'), str), 'Choose content.')
@@ -156,6 +188,7 @@ class PostQueue:
             require(item, 'Unknown content.')
             before = copy.deepcopy(item)
             sequence = demo.state['queue_sequence']
+            new_deliveries = ()
             try:
                 if operation == 'delete':
                     require(item['progress'] in ('ready', 'failed')
@@ -177,13 +210,20 @@ class PostQueue:
                     if item['status'] == 'draft':
                         require(payload.get('approve') is True, 'Approve this draft first.')
                     item.setdefault('approved_at', self.now())
-                    self.schedule(item, payload.get('schedule_at'), payload.get('platforms'))
+                    if payload.get('planned') is True:
+                        require(item.get('campaign') and not item.get('delivery_copy')
+                                and not item.get('post_id'), 'Choose an unscheduled campaign draft.')
+                        new_deliveries = self.schedule_campaign(item, 'owner')
+                    else:
+                        self.schedule(item, payload.get('schedule_at'), payload.get('platforms'))
                 demo.save()
             except (OSError, ValueError):
                 item.clear()
                 item.update(before)
                 items[item['id']] = item
                 demo.state['queue_sequence'] = sequence
+                for key in new_deliveries:
+                    items.pop(key)
                 raise
             return {'id': item['id']} if operation == 'delete' else copy.deepcopy(item)
 
@@ -212,7 +252,35 @@ class PostQueue:
         if terminal:
             fields['status'] = 'failed' if 'failed' in statuses else 'posted'
             fields['posted_at'] = max((row.get('posted_at', '') for row in merged.values()), default='')
-        self.edit(item, fields)
+        state = self.demo.state
+        notifications = state.get('campaign_notifications', {})
+        history = state.get('campaign_photo_history')
+        failure_key = item['id'] + ':post-failed'
+        had_notice = failure_key in notifications
+        photo_key = item['id'] + ':published'
+        old_photos = history.get(photo_key) if history is not None else None
+        if 'failed' in statuses:
+            from .campaigns import notice
+            notice(state, item['workspace_id'], failure_key, 'Post failed: ' + item['post_id'])
+        published = max((row.get('posted_at') or item['schedule_at'] for row in merged.values()
+                         if row.get('status') == 'posted'), default=None)
+        if history is not None and published and item.get('asset_keys'):
+            from .campaigns import stamp_date
+            used = stamp_date(published) or stamp_date(item['schedule_at'])
+            history[photo_key] = {'workspace_id': item['workspace_id'], 'asset_keys': item['asset_keys'],
+                                  'content_id': item.get('campaign', {}).get('row', item['id']),
+                                  'date': used.isoformat()}
+        try:
+            self.edit(item, fields)
+        except OSError:
+            if not had_notice:
+                notifications.pop(failure_key, None)
+            if history is not None:
+                if old_photos is None:
+                    history.pop(photo_key, None)
+                else:
+                    history[photo_key] = old_photos
+            raise
 
     def callback(self, headers, payload):
         require(isinstance(payload, dict) and isinstance(payload.get('Post ID'), str)
@@ -257,6 +325,27 @@ class PostQueue:
         finally:
             self.tick_lock.release()
 
+    def weekly_block(self, item):
+        from .campaigns import complete_brand, notice, stamp_date
+
+        demo = self.demo
+        workspace = item['workspace_id']
+        kit = demo.state['brand_kits'].get(workspace, {})
+        profile = kit.get('profile', {})
+        available = {photo['asset_key'] for photo in profile.get('photo_library', ())}
+        recent = demo.campaigns.recent_photos(workspace, stamp_date(self.now()),
+                                             excluding=item['campaign']['row'])
+        reason = None
+        if not complete_brand(profile):
+            reason = 'Weekly post paused. Add the business name, description and language to the Brand Profile.'
+        elif not available.issuperset(item['asset_keys']):
+            reason = 'Weekly post paused because a planned photo was removed from the library.'
+        elif recent.intersection(item['asset_keys']):
+            reason = 'Weekly post paused because a selected photo was used within 30 days.'
+        if reason:
+            notice(demo.state, workspace, item['id'] + ':weekly-post-paused', reason)
+        return reason
+
     def process(self, content_id):
         demo = self.demo
         with demo.lock:
@@ -268,11 +357,16 @@ class PostQueue:
                 due = item.get('next_attempt_at') or item['schedule_at']
                 if datetime.fromisoformat(due) > datetime.fromisoformat(self.now()):
                     return
-                if item['approval_source'] == 'auto' and self.approval_mode(item) != 'auto':
+                weekly = item.get('campaign', {}).get('source') == 'weekly'
+                weekly_off = weekly and not demo.state.get('campaign_rules', {}).get(
+                    item['workspace_id'], {}).get('enabled')
+                blocked = self.weekly_block(item) if weekly else None
+                if blocked or (item['approval_source'] == 'auto'
+                               and (self.approval_mode(item) != 'auto' or weekly_off)):
                     if not item['post_attempts']:
-                        self.edit(item, {'status': 'draft', 'schedule_at': None})
+                        self.edit(item, {'status': 'draft', 'schedule_at': None, 'post_error': blocked or ''})
                     else:
-                        self.edit(item, {'post_error': 'Auto approval was turned off after submission began.'})
+                        self.edit(item, {'post_error': blocked or 'Publishing paused after submission began.'})
                     return
                 next_attempt = datetime.fromisoformat(self.now()) + timedelta(minutes=2 ** min(item['post_attempts'], 4))
                 self.edit(item, {'post_attempts': item['post_attempts'] + 1,

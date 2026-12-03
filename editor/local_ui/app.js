@@ -1998,6 +1998,7 @@ function render() {
     return;
   }
   if (screen === "advanced-home") return advancedHome();
+  if (screen === "campaigns") return renderCampaigns();
   if (screen.startsWith("content-") || screen === "settings") return renderContentScreen();
   app.append(steps());
   if (screen === "upload") uploadScreen();
@@ -2110,6 +2111,7 @@ async function poll() {
     refreshRecentContent();
     refreshContentResult();
     refreshQueue();
+    if (state.campaign_version) refreshCampaigns();
   }
   document.querySelectorAll(".transcription-progress").forEach(box=>box.refreshTranscription?.());
   renderJobs();
@@ -2134,6 +2136,7 @@ $("home").onclick = (e) => {
   go("home");
 };
 $("save").onclick = () => save();
+$("campaign-nav").onclick = () => go("campaigns");
 $("queue-nav").onclick = () => { if (state?.settings) go("content-queue"); };
 $("content-settings").onclick = () => go("settings");
 $("brand-profiles").onclick = () => {
@@ -2171,10 +2174,12 @@ function loadScreenScript(src) {
       await Promise.all([
         loadScreenScript("/brand-profile.js"),
         ...(state.settings ? [loadScreenScript("/content.js")] : []),
+        ...(state.campaign_version ? [loadScreenScript("/campaigns.js")] : []),
       ]);
       $("brand-profiles").hidden = false;
       $("content-settings").hidden = !state.settings;
       $("queue-nav").hidden = !state.queue_version;
+      $("campaign-nav").hidden = !state.campaign_version;
     }
     render();
     requestAnimationFrame(animate);

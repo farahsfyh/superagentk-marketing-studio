@@ -74,7 +74,7 @@ def compose_short(hook, details, cta, website, tags, quotes):
     return '\n\n'.join([*parts, *([suffix] if suffix else [])])
 
 
-def generate(state, workspace, recipe, brand, inputs, plan, revision=0, previous=None):
+def generate(state, workspace, recipe, brand, inputs, plan, revision=0, previous=None, *, strict_cap=False):
     language = next(iter(brand.get('languages', ())), 'en')
     hooks = HOOKS[language]
     quotes = {value for key, value in inputs.items() if key.startswith('quote') and value}
@@ -113,7 +113,9 @@ def generate(state, workspace, recipe, brand, inputs, plan, revision=0, previous
                               'Keep every supplied story input, including quotes verbatim. '
                               'Do not reuse the previous hook on rewrite. Return only JSON.',
                               json.dumps(request, ensure_ascii=False), SCHEMA, validate)
-    except (ModelError, PlanError):
+    except (ModelError, PlanError) as error:
+        if strict_cap and str(error) == 'workspace_cap':
+            raise PlanError('Workspace usage cap reached.') from None
         copy = default
     hook = fit(copy['hook'], 140) or hooks[0]
     cta = brand.get('default_cta') or inputs.get('cta') or plan['cta']

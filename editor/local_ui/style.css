@@ -1246,3 +1246,9 @@ small {
 .queue-actions summary { cursor:pointer; }
 .queue-schedule { display:grid; gap:12px; max-width:420px; margin:12px 0; }
 .queue-schedule fieldset { display:flex; flex-wrap:wrap; gap:6px 12px; }
+
+.campaign-row { border-top: 1px solid var(--line); padding: 1rem 0; }
+.campaign-row p { margin: 0.35rem 0; }
+.campaign-photos { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0; }
+.campaign-photos img { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; }
+#campaign-plans { display: grid; gap: 1rem; }

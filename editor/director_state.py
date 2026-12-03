@@ -36,8 +36,12 @@ def migrate(connection):
 
 
 def config_money(name, default):
+    return money(os.getenv(name, default))
+
+
+def money(amount):
     try:
-        value = Decimal(os.getenv(name, default)) * 1_000_000
+        value = Decimal(str(amount)) * 1_000_000
         if not value.is_finite() or not 0 <= value <= 1_000_000_000_000 or value != value.to_integral_value():
             raise InvalidOperation
         return int(value)
@@ -46,7 +50,8 @@ def config_money(name, default):
 
 
 class DirectorState:
-    def __init__(self, root):
+    def __init__(self, root, workspace_cap=None):
+        self.workspace_cap = workspace_cap
         self.path = root / 'director.sqlite3'
 
     @contextmanager
@@ -75,7 +80,8 @@ class DirectorState:
         cap = None
         estimate = 0
         if adapter.provider != 'mock':
-            cap = config_money('AUTOPILOT_WORKSPACE_CAP_USD', '0')
+            override = self.workspace_cap(workspace) if self.workspace_cap else None
+            cap = money(override) if override is not None else config_money('AUTOPILOT_WORKSPACE_CAP_USD', '0')
             estimate = config_money(f'AUTOPILOT_{purpose.upper()}_CALL_ESTIMATE_USD', '0')
             if not estimate:
                 raise ModelError('missing_call_estimate')
