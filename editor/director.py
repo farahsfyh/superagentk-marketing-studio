@@ -140,6 +140,9 @@ def compile_story(plan, template, assets, brand, format):
         palette = next(p for p in PALETTES if p['id'] == look['palette'])
         look['custom_palette'] = {key: brand['colours'].get(key, palette[key]) for key in ('background', 'text', 'accent')}
     font = brand.get('font_id') or ('cjk' if plan['language'] == 'zh' and 'cjk' in fonts() else look['font'])
+    if plan['language'] == 'zh' and 'cjk' in fonts() and font in fonts():
+        # The bundled Latin font choices lack Chinese glyphs; keep explicit uploaded fonts.
+        font = 'cjk'
     duration = plan['scenes'][-1]['out']
     website = brand.get('contact', {}).get('website', '')
     timeline = compile_timeline({
@@ -153,6 +156,12 @@ def compile_story(plan, template, assets, brand, format):
     overlays = timeline['tracks']['text']
     overlays.clear()
     intro, outro = story_bookends(plan, website)
+    timeline['story_cards'] = ([{'start': 0, 'end': intro}] if intro else [])
+    if outro < duration:
+        timeline['story_cards'].append({'start': outro, 'end': duration})
+    if template['id'] == 'showcase-tour' and website:
+        from .qr import website_url
+        timeline['website_qr'] = {'url': website_url(website), 'start': outro, 'end': duration}
 
     def add(value, start, end, position, highlight=''):
         if value and start < end:

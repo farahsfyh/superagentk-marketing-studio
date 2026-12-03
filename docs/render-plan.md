@@ -60,6 +60,13 @@ On startup, `migrate_brand_profiles` adds `brand_profile_version: 1` and backfil
 
 ## Template export timeline
 
+Director photo stories can include `story_cards: [{start, end}]` to clear the
+photo during opening and closing cards. Showcase tour adds
+`website_qr: {url, start, end}` only when the brand supplied a website. The worker
+draws its QR from that exact HTTP(S) URL, with a quiet border and integral module
+scaling; it does not fetch the destination. Chinese stories use an installed CJK
+font instead of built-in Latin fonts; an explicitly uploaded font is retained.
+
 `editor.timeline.compile_timeline(draft, assets, for_export=True)` is the validation and compilation boundary. Use it to turn a template choice, ordered asset references, optional trims and text, style and transcript data into a timeline. `Demo.export` separately enforces confirmation for media and applicable brand details, music and uploaded fonts. It accepts a draft and consent, while the worker consumes the resulting timeline.
 
 The complete [example timeline](render-timeline.example.json) comes from a saved local export job. Project and clip identifiers, asset keys and text were replaced with placeholders. The fixture includes the actual field structure, timings and format. The referenced asset is a placeholder. The unittest reconstructs the draft with synthetic asset metadata and checks that the compiler emits the same JSON.

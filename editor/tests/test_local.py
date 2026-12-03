@@ -11,6 +11,16 @@ from editor.tests.test_engine import fixture
 
 
 class LocalTests(unittest.TestCase):
+    def test_legacy_preview_coexists_with_modern_content_jobs(self):
+        with tempfile.TemporaryDirectory() as root:
+            demo=Demo(root)
+            plan=fixture();plan['workspace_id']='local'
+            demo.state['assets']=[{'key':key} for key in ('test/font.ttf','test/logo.png','test/clip.mp4')]
+            demo.state['jobs']=[{'id':'modern-job','status':'ready_for_review','timeline':{'project_id':'modern'}}]
+            with patch.object(demo.pool,'submit'):
+                self.assertEqual(len(demo.submit(plan)),len(plan['formats']))
+            demo.pool.shutdown();demo.transcription_pool.shutdown()
+
     def test_storage_rejects_escape(self):
         with tempfile.TemporaryDirectory() as root:
             store = LocalStore(root)

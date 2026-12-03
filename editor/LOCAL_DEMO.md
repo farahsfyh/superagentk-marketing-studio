@@ -3,7 +3,7 @@
 Run from the repository root:
 
 ```powershell
-python -m pip install Pillow
+python -m pip install Pillow "qrcode>=8.2,<9"
 python -m editor.local --ffmpeg C:/tools/ffmpeg.exe --ffprobe C:/tools/ffprobe.exe
 ```
 

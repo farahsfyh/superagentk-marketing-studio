@@ -167,7 +167,7 @@ class Demo:
         require(all(clip['original_key'] in keys for clip in plan['clips'].values()), 'Upload the selected footage first.')
         require(all(plan['style'][field] in keys for field in ('font_key', 'logo_key')), 'Upload a font and logo first.')
         with self.lock:
-            previous = [j for j in self.state['jobs'] if j['plan']['project_id'] == plan['project_id'] and j['plan']['version'] == plan['version']]
+            previous = [j for j in self.state['jobs'] if j.get('plan', {}).get('project_id') == plan['project_id'] and j.get('plan', {}).get('version') == plan['version']]
             if previous:
                 require(previous[0]['plan'] == plan, 'This version is saved. Increase the version number to change it.')
                 return previous
