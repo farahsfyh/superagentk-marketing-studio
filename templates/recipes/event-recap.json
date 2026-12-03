@@ -50,21 +50,27 @@
   "inputs": [
     {
       "id": "event",
-      "label": "What was the event?",
+      "label": "Event name and purpose",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Name the event and briefly explain what it was for. Add a location or date only if it helps identify this particular event.",
+      "example": "Community market at Taman Ria"
     },
     {
       "id": "highlights",
-      "label": "What happened?",
+      "label": "Main activities or highlights",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Describe one or two things that actually happened. Focus on concrete activities or memorable moments. Only include results or numbers you can verify.",
+      "example": "Local vendors shared handmade products and food."
     },
     {
       "id": "audience",
-      "label": "Who did it help?",
+      "label": "Who attended or benefited",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Describe the people or group involved. If you mention a benefit, say only what you know happened; you can simply name the audience.",
+      "example": "Neighbourhood families and local small businesses"
     }
   ],
   "voiceover": false,
@@ -77,5 +83,7 @@
       "Event title, photo highlights, audience recap."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Mention the named event and supplied highlights."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Mention the named event and supplied highlights.",
+  "guidance": "Turn photos from a past event into a short recap. Tell us what the event was, its main highlight and who took part or benefited.",
+  "photo_guidance": "Use photos from the actual event: an overall scene, key activities and participants who gave permission to appear. Choose images that support the highlights you describe."
 }

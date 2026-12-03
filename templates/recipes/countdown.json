@@ -51,15 +51,18 @@
   "inputs": [
     {
       "id": "event",
-      "label": "What are you counting down to?",
+      "label": "Upcoming event, launch or occasion",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Name the specific thing people should look forward to. This becomes the subject of your countdown video. Keep it to a short phrase.",
+      "example": "Our new café opening in Shah Alam"
     },
     {
       "id": "date",
-      "label": "Target date",
+      "label": "Date it happens",
       "type": "date",
-      "required": true
+      "required": true,
+      "help": "Choose the date of the event, opening or launch. This date appears in the content; it does not schedule the post. Use Queue to choose when the post goes out."
     }
   ],
   "voiceover": false,
@@ -72,5 +75,7 @@
       "Countdown headline or target date, event title, optional CTA."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Include the target date and only a verified day count."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Include the target date and only a verified day count.",
+  "guidance": "Build anticipation for something happening on a future date, such as a launch, opening, sale or event. Tell us what is coming and when; the video introduces it and shows the date.",
+  "photo_guidance": "Choose photos connected to the upcoming launch, event, location or product. Use teaser photos if you want to keep some details a surprise."
 }

@@ -37,6 +37,9 @@ def validate_recipe(recipe):
     require(recipe.get('audience') in ('starter', 'advanced'), 'Invalid recipe audience.')
     for field in ('name', 'description', 'text_style', 'music_mood'):
         require(nonblank(recipe.get(field)), f'Invalid {field}.')
+    for field in ('guidance', 'photo_guidance'):
+        require(field not in recipe or (nonblank(recipe[field]) and len(recipe[field]) <= 600),
+                f'Invalid {field}.')
     require(choices(recipe.get('media'), ('image', 'video')), 'Invalid media types.')
     require(choices(recipe.get('modes'), ('mix', 'song', 'soft', 'interview')), 'Invalid modes.')
     duration = recipe.get('duration')
@@ -73,6 +76,9 @@ def validate_recipe(recipe):
                 and type(field.get('required', False)) is bool, 'Invalid input field.')
         require(field['id'] not in input_ids, 'Duplicate input field.')
         input_ids.add(field['id'])
+        for name in ('help', 'example'):
+            require(name not in field or (nonblank(field[name]) and len(field[name]) <= 600),
+                    f'Invalid input {name}.')
     if recipe['audience'] == 'advanced':
         require(recipe == public_recipe(recipe), 'Advanced layouts cannot contain recipe prompts.')
         return recipe

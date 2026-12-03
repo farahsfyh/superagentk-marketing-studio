@@ -38,6 +38,7 @@ def photo(asset):
 def templates():
     fields = ('id', 'name', 'description', 'inputs')
     return [{**{field: recipe[field] for field in fields},
+             **{field: recipe[field] for field in ('guidance', 'photo_guidance') if field in recipe},
              'photos': {bound: recipe['photos'][bound] for bound in ('min', 'max')},
              'formats': [ratio for ratio in recipe['formats'] if ratio in FORMATS]}
             for recipe in map(public_recipe, load_recipes()) if recipe['audience'] == 'starter']

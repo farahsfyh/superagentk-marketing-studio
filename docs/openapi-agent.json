@@ -759,6 +759,14 @@
           },
           "required": {
             "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "description": "User-facing guidance; examples are never submitted as defaults."
+          },
+          "example": {
+            "type": "string",
+            "description": "User-facing guidance; examples are never submitted as defaults."
           }
         },
         "required": [
@@ -824,6 +832,12 @@
               "max"
             ],
             "additionalProperties": false
+          },
+          "guidance": {
+            "type": "string"
+          },
+          "photo_guidance": {
+            "type": "string"
           }
         },
         "required": [

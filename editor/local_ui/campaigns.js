@@ -71,10 +71,15 @@ function renderCampaigns() {
       if (weekly && template.inputs.some(field => field.type === "date")) continue;
       const details = el("details");
       details.append(el("summary", template.name));
+      if (template.guidance) details.append(el("p", template.guidance, "template-guidance"));
+      if (template.photo_guidance) details.append(el("p", template.photo_guidance, "template-photo-guidance"));
       const selected = contentCheck(details, "Use this template", Boolean(weekly && rule.templates?.includes(template.id)), () => {});
-      const fields = template.inputs.map(field => [field.id, campaignField(details,
-        field.label + (field.required ? " (required)" : ""), field.type === "date" ? "date" : "text",
-        weekly ? rule.inputs?.[template.id]?.[field.id] || "" : "")]);
+      const fields = template.inputs.map(field => {
+        const input = el("input");
+        input.type = field.type;
+        input.value = weekly ? rule.inputs?.[template.id]?.[field.id] || "" : "";
+        return [field.id, appendTemplateField(details, template, field, input)];
+      });
       const showRequirements = () => fields.forEach(([id, control]) => {
         control.required = selected.checked && template.inputs.find(field => field.id === id).required;
       });

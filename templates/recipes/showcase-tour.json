@@ -65,5 +65,7 @@
       "Hook card, one short headline and supporting line per photo, CTA end card."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Invite readers to explore the showcase."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Invite readers to explore the showcase.",
+  "guidance": "Take viewers through your products, services or demos one photo at a time. This template uses the facts in your Brand profile, so no extra description field is needed. Check that the profile has the correct names, descriptions and contact details before generating.",
+  "photo_guidance": "Choose one clear photo per product, service or demo you want to feature. Photos appear in your selected order. Use images that match the products or services described in your Brand profile."
 }

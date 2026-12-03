@@ -49,9 +49,11 @@
   "inputs": [
     {
       "id": "topic",
-      "label": "What are the tips about?",
+      "label": "Topic for your three tips",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Name a practical topic and, if useful, who the tips are for. Keep it specific so the video has a clear theme. Check that any business-specific facts are in your Brand profile.",
+      "example": "Keeping takeaway coffee fresh on the way home"
     }
   ],
   "voiceover": false,
@@ -64,5 +66,7 @@
       "Topic hook, three numbered tips, one action per tip."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Summarize the three takeaways."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Summarize the three takeaways.",
+  "guidance": "Create a short three-tip video around a topic your business knows. A specific topic works better than a broad subject. The template uses that topic and your Brand profile to guide the content.",
+  "photo_guidance": "Choose three relevant photos, one for each tip. Use a clear subject and avoid busy images that make the message difficult to follow."
 }
