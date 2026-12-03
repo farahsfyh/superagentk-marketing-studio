@@ -22,10 +22,35 @@ function pickContentTemplate(template) {
   go("content-details");
 }
 
+const templateCoverCopy = {
+  "before-after": ["A little change.", "A big story.", "BEFORE / AFTER"],
+  "countdown": ["Something good", "is on its way.", "THE COUNTDOWN"],
+  "event-recap": ["Good moments.", "Great stories.", "THE RECAP"],
+  "promo-offer": ["Your next", "big thing.", "MAKE AN ANNOUNCEMENT"],
+  "showcase-tour": ["Every detail", "has a story.", "TAKE A CLOSER LOOK"],
+  "testimonial-quote": ["Real words.", "Real impact.", "YOUR CUSTOMER’S WORDS"],
+  "tips-explainer": ["A little", "know-how.", "THREE THINGS TO KNOW"],
+};
+
+function templateCover(template) {
+  const lines = templateCoverCopy[template.id] || [template.name, "", "YOUR NEXT STORY"];
+  const cover = el("div", undefined, "template-cover cover-" + template.id);
+  cover.setAttribute("aria-label", template.name + " layout illustration, not a rendered video");
+  cover.setAttribute("role", "img");
+  append(cover, el("span", lines[2], "cover-kicker"));
+  const art = el("div", undefined, "cover-art");
+  art.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 3; i++) art.append(el("span"));
+  const title = el("div", undefined, "cover-title");
+  append(title, el("span", lines[0]), el("span", lines[1]));
+  append(cover, art, title, el("span", "Layout preview", "cover-caption"));
+  return cover;
+}
+
 function contentGallery() {
-  const grid = el("div", undefined, "template-grid");
+  const grid = el("div", undefined, "template-grid content-template-grid");
   for (const template of starterTemplates) {
-    const card = el("article", undefined, "card");
+    const card = el("article", undefined, "card content-template-card");
     if (template.preview) {
       const video = el("video", undefined, "content-sample");
       video.src = template.preview.video;
@@ -36,12 +61,20 @@ function contentGallery() {
       video.setAttribute("aria-label", template.name + " muted sample");
       card.onpointerenter = video.onfocus = () => video.play().catch(() => {});
       card.onpointerleave = video.onblur = () => video.pause();
-      card.append(video);
-    }
+      const preview = el("div", undefined, "template-media");
+      append(preview, video, el("span", "Video preview", "cover-caption"));
+      card.append(preview);
+    } else card.append(templateCover(template));
     const body = el("div", undefined, "card-body");
-    append(body, el("h3", template.name), el("p", template.description));
-    if (!template.preview) body.append(el("small", "Sample unavailable", "content-sample-note"));
-    body.append(button("Use " + template.name, () => pickContentTemplate(template)));
+    const heading = el("div", undefined, "template-card-heading");
+    append(heading, el("h3", template.name), el("span", template.duration + "s", "template-duration"));
+    append(body, heading, el("p", template.description));
+    const choose = button("Use template", () => pickContentTemplate(template), "template-use");
+    choose.setAttribute("aria-label", "Use " + template.name);
+    const arrow = el("span", "↗");
+    arrow.setAttribute("aria-hidden", "true");
+    choose.append(arrow);
+    body.append(choose);
     grid.append(append(card, body));
   }
   return grid;
@@ -60,7 +93,16 @@ function refreshRecentContent() {
   if (recent.dataset.signature === signature) return;
   recent.dataset.signature = signature;
   recent.replaceChildren();
-  if (!items.length) recent.append(el("p", "Your videos will appear here."));
+  if (!items.length) {
+    const empty = el("div", undefined, "content-empty");
+    const art = el("div", undefined, "empty-story");
+    art.setAttribute("aria-hidden", "true");
+    const copy = el("div");
+    append(copy, el("h3", "A home for your next story"),
+      el("p", "Your videos and captions will appear here, ready to review."));
+    append(empty, art, copy, button("Create your first video", () => go("content-templates"), "quiet"));
+    recent.append(empty);
+  }
   for (const item of items) {
     const template = starterTemplates.find(template => template.id === item.template);
     const row = el("article", undefined, "card recent");
@@ -72,16 +114,44 @@ function refreshRecentContent() {
 }
 
 function contentHome() {
-  append(app, heading("Create content", "Turn your brand photos into a video."),
-    button("Create content", () => go("content-templates"), "primary"));
+  const hero = el("section", undefined, "studio-hero");
+  const copy = el("div", undefined, "studio-hero-copy");
+  const title = el("h1");
+  append(title, el("span", "Your next great post"), el("em", "starts here."));
+  append(copy, el("span", "YOUR CONTENT, ON AUTOPILOT", "hero-eyebrow"), title,
+    el("p", "Bring your photos. Pick a look. Make a video that feels like your brand."));
+  const actions = el("div", undefined, "studio-hero-actions");
+  const create = button("Create content", () => go("content-templates"), "primary hero-create");
+  const arrow = el("span", "↗");
+  arrow.setAttribute("aria-hidden", "true");
+  create.append(arrow);
+  actions.append(create);
+  if (state.campaign_version) actions.append(button("Plan a campaign", () => go("campaigns"), "hero-campaign"));
+  copy.append(actions);
+  const steps = el("ol", undefined, "hero-steps");
+  for (const [index, [name, detail]] of [
+    ["Pick your look", "A template for every kind of story."],
+    ["Make it your brand", "Your photos, colours and voice."],
+    ["Review. Then share.", "Captions and a video, together."],
+  ].entries()) {
+    const item = el("li");
+    const words = el("div");
+    append(words, el("strong", name), el("span", detail));
+    append(item, el("span", String(index + 1).padStart(2, "0"), "hero-step-number"), words);
+    steps.append(item);
+  }
+  append(hero, copy, steps);
+  app.append(hero);
   if (state.settings?.advanced_editor) {
     const advanced = el("a", "Advanced edit", "content-advanced");
     advanced.href = "#advanced-edit";
     advanced.onclick = (event) => { event.preventDefault(); go("advanced-home"); };
     app.append(advanced);
   }
-  append(app, el("h2", "Templates", "section-head"), contentGallery(),
-    el("h2", "Recent content", "section-head"));
+  const templateHeading = el("div", undefined, "studio-section-heading");
+  append(templateHeading, el("h2", "A little inspiration. A lot of possibility."),
+    el("span", starterTemplates.length + " templates · Your real photos"));
+  append(app, templateHeading, contentGallery(), el("h2", "Your content", "section-head"));
   const recent = el("div", undefined, "recent-grid");
   recent.id = "recent-content";
   app.append(recent);
