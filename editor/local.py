@@ -474,11 +474,14 @@ def handler(demo):
                         demo.save()
                     return self.reply(201, asset)
                 require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions',
-                                       '/api/content', '/api/content/approve', '/api/settings'), 'Unknown operation.')
+                                       '/api/content', '/api/content/approve', '/api/content/rewrite-caption',
+                                       '/api/settings'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
                 if route.path == '/api/content':
                     return self.reply(202, demo.content.request(plan))
+                if route.path == '/api/content/rewrite-caption':
+                    return self.reply(200, demo.content.rewrite_caption(plan))
                 if route.path == '/api/content/approve':
                     return self.reply(200, demo.content.approve(plan))
                 if route.path == '/api/settings':

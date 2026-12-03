@@ -1,9 +1,12 @@
 """Persistent one-click content workflow for the local editor."""
 import copy
 from datetime import datetime, timezone
+from threading import Lock
 from uuid import uuid4
 
-from .director import compile_story
+from . import captions, music, narration
+
+from .director import compile_story, story_bookends
 from .plan import PlanError, require, text
 from .template_recipes import fill_prompt, load_recipes
 
@@ -16,13 +19,17 @@ def timestamp():
 
 
 def migrate_content(state):
-    """Add the v1 content store without altering legacy projects or jobs."""
+    """Add the v1 content store and add workspace music history in v2."""
     version = state.get('content_version', 0)
-    require(version in (0, 1), 'Unsupported local content version.')
+    require(version in (0, 1, 2), 'Unsupported local content version.')
     if version == 0:
         state.setdefault('content_items', {})
         state.setdefault('settings', {}).setdefault('advanced_editor', False)
-        state['content_version'] = 1
+    if version < 2:
+        state.setdefault('last_content_music', {})
+        for item in state['content_items'].values():
+            item.setdefault('captions', {})
+        state['content_version'] = 2
     for item in state['content_items'].values():
         if item['progress'] in ACTIVE:
             item.update(status='failed', progress='failed',
@@ -32,6 +39,7 @@ def migrate_content(state):
 class Content:
     def __init__(self, demo):
         self.demo = demo
+        self.caption_lock = Lock()
 
     def library_selection(self, workspace_id, recipe):
         photos = self.demo.state['brand_kits'][workspace_id]['profile'].get('photo_library', [])
@@ -120,11 +128,35 @@ class Content:
             generation = primary.pop('generation')
             timelines = [primary]
             timelines.extend(compile_story(plan, recipe, assets, brand, ratio) for ratio in remaining)
+            workspace = item['workspace_id']
+            copy = captions.generate(demo.director.state, workspace, recipe, brand, item['inputs'], plan)
+            with demo.lock:
+                history = demo.state['last_content_music']
+                track = music.choose(plan['music_mood'], history.get(workspace))
+            music_key = music.install(demo.store, track)
+            voice = None
+            if recipe['voiceover']:
+                intro, outro = story_bookends(plan, brand.get('contact', {}).get('website', ''))
+                voice = narration.render(demo.store, item['id'], plan, intro=intro, outro=outro)
+            for timeline in timelines:
+                timeline['tracks']['audio'] = [{
+                    'key': music_key, 'start': 0, 'duration': timeline['duration'],
+                    'volume': .55 if voice else 1, 'duck': True, 'loop': True,
+                }]
+                timeline['normalize_audio'] = True
+                if voice:
+                    timeline['narration_key'], subtitles = voice
+                    overlays = timeline['tracks']['text']
+                    overlays[:] = [row for row in overlays if row['position'] != 'story-headline'
+                                   or row['end'] <= intro or row['start'] >= outro]
+                    overlays.extend(subtitles)
             jobs = [{'id': uuid4().hex, 'status': 'queued', 'timeline': timeline,
                      'name': timeline['name'], 'version': 1, 'content_id': item['id']}
                     for timeline in timelines]
             with demo.lock:
+                history[workspace] = track['file']
                 item.update(creative_plan=plan, generation=generation, progress='rendering',
+                            captions=copy, music=track,
                             render_job_ids=dict(zip(item['formats'], [job['id'] for job in jobs])))
                 demo.state['jobs'].extend(jobs)
                 demo.save()
@@ -141,6 +173,31 @@ class Content:
             with demo.lock:
                 item.update(status='failed', progress='failed', error=message)
                 demo.save()
+
+    def rewrite_caption(self, payload):
+        require(isinstance(payload, dict) and isinstance(payload.get('id'), str), 'Choose content.')
+        demo = self.demo
+        with self.caption_lock:
+            with demo.lock:
+                item = demo.state['content_items'].get(payload['id'])
+                require(item and item['progress'] == 'ready' and item['status'] == 'draft',
+                        'Only a ready draft can be rewritten.')
+                recipe = next((r for r in load_recipes() if r['id'] == item['template']), None)
+                require(recipe, 'This template is no longer available.')
+                previous = item['captions'].get('caption_long', '').partition('\n')[0]
+            updated = captions.generate(demo.director.state, item['workspace_id'], recipe,
+                                        item['brand_snapshot'], item['inputs'], item['creative_plan'],
+                                        revision=bool(previous), previous=previous)
+            with demo.lock:
+                require(item['status'] == 'draft', 'This draft has already been approved.')
+                before = item['captions']
+                item['captions'] = updated
+                try:
+                    demo.save()
+                except OSError:
+                    item['captions'] = before
+                    raise
+                return copy.deepcopy(item)
 
     def approve(self, payload):
         require(isinstance(payload, dict) and isinstance(payload.get('id'), str), 'Choose content.')

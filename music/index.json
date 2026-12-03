@@ -1,0 +1,44 @@
+[
+  {
+    "file": "soft-keys.ogg",
+    "mood": "gentle",
+    "bpm": 80,
+    "length": 12.0,
+    "licence": "CC0-1.0"
+  },
+  {
+    "file": "evening-light.ogg",
+    "mood": "gentle",
+    "bpm": 96,
+    "length": 10.0,
+    "licence": "CC0-1.0"
+  },
+  {
+    "file": "bright-steps.ogg",
+    "mood": "uplifting",
+    "bpm": 112,
+    "length": 8.571417,
+    "licence": "CC0-1.0"
+  },
+  {
+    "file": "open-window.ogg",
+    "mood": "uplifting",
+    "bpm": 120,
+    "length": 8.0,
+    "licence": "CC0-1.0"
+  },
+  {
+    "file": "on-the-move.ogg",
+    "mood": "energetic",
+    "bpm": 128,
+    "length": 7.5,
+    "licence": "CC0-1.0"
+  },
+  {
+    "file": "forward-motion.ogg",
+    "mood": "energetic",
+    "bpm": 136,
+    "length": 7.058833,
+    "licence": "CC0-1.0"
+  }
+]

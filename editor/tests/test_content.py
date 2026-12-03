@@ -57,7 +57,8 @@ class ContentWorkflowTest(unittest.TestCase):
         item = self.submit(self.initial(formats=['9:16', '1:1', '16:9']))
         self.assertEqual(item['progress'], 'ready')
         self.assertEqual(item['status'], 'draft')
-        self.assertEqual(item['captions'], {})
+        self.assertIn('Workshop', item['captions']['caption_long'])
+        self.assertLessEqual(len(item['captions']['caption_short']), 280)
         self.assertEqual(self.demo.state['brand_kits'][self.workspace]['profile']['approval'], 'review')
         self.assertEqual([job['timeline']['ratio'] for job in self.demo.state['jobs']], item['formats'])
         self.assertEqual({job['result']['duration'] for job in self.demo.state['jobs']}, {70})
@@ -79,6 +80,24 @@ class ContentWorkflowTest(unittest.TestCase):
         self.assertEqual(malay['creative_plan']['language'], 'ms')
         self.assertEqual(malay['creative_plan']['scenes'][-1]['out'],
                          shorter['creative_plan']['scenes'][-1]['out'])
+
+    def test_caption_rewrite_keeps_render_and_music_selection_survives_restart(self):
+        item = self.submit(self.initial())
+        before = item['captions']
+        jobs = item['render_job_ids'].copy()
+        rewritten = self.demo.content.rewrite_caption({'id': item['id']})
+        self.assertNotEqual(before, rewritten['captions'])
+        self.assertEqual(jobs, rewritten['render_job_ids'])
+        self.demo.content.approve({'id': item['id']})
+        with self.assertRaises(PlanError):
+            self.demo.content.rewrite_caption({'id': item['id']})
+        self.demo = Demo(self.root)
+        self.addCleanup(self.demo.pool.shutdown)
+        next_item = self.submit({'id': item['id']})
+        self.assertEqual(item['music']['mood'], next_item['music']['mood'])
+        self.assertNotEqual(item['music']['file'], next_item['music']['file'])
+        key = self.demo.state['jobs'][-1]['timeline']['tracks']['audio'][0]['key']
+        self.assertTrue(self.demo.store.path(key).is_file())
 
     def test_tag_selection_and_validation(self):
         item = self.submit(self.initial(template='before-after', auto_select=True,
@@ -121,8 +140,26 @@ class ContentWorkflowTest(unittest.TestCase):
         migrated = Demo(other)
         self.addCleanup(migrated.pool.shutdown)
         self.assertEqual(migrated.state['projects'], previous['projects'])
-        self.assertEqual(migrated.state['content_version'], 1)
+        self.assertEqual(migrated.state['content_version'], 2)
         self.assertEqual(migrated.state['content_items'], {})
         self.assertFalse(migrated.state['settings']['advanced_editor'])
         migrated.save_settings({'advanced_editor': True})
         self.assertTrue(json.loads(migrated.record.read_text())['settings']['advanced_editor'])
+
+    def test_v1_content_migration_preserves_approvals_and_output(self):
+        item = self.submit(self.initial())
+        approved = self.demo.content.approve({'id': item['id']})
+        state = json.loads(self.demo.record.read_text(encoding='utf-8'))
+        state['content_version'] = 1
+        state.pop('last_content_music')
+        legacy = state['content_items'][item['id']]
+        legacy.pop('music')
+        legacy.pop('captions')
+        self.demo.record.write_text(json.dumps(state), encoding='utf-8')
+        reopened = Demo(self.root)
+        self.addCleanup(reopened.pool.shutdown)
+        migrated = reopened.state['content_items'][item['id']]
+        self.assertEqual(migrated['status'], 'approved')
+        self.assertEqual(migrated['render_job_ids'], approved['render_job_ids'])
+        self.assertEqual(migrated['captions'], {})
+        self.assertEqual(reopened.state['last_content_music'], {})

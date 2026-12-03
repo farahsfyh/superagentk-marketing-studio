@@ -127,6 +127,13 @@ def validate_creative(plan, template, keys, language, copy):
     require(limits['min'] <= cursor / 30 <= limits['max'], 'Use the recipe duration limits.')
 
 
+def story_bookends(plan, website):
+    duration = plan['scenes'][-1]['out']
+    intro = min(2, plan['scenes'][0]['out'] / 3) if plan['title'] else 0
+    outro_length = min(2, (duration - plan['scenes'][-1]['in']) / 3) if plan['cta'] or website else 0
+    return intro, duration - outro_length
+
+
 def compile_story(plan, template, assets, brand, format):
     look = dict(template['look_defaults'])
     if brand.get('colours'):
@@ -145,9 +152,7 @@ def compile_story(plan, template, assets, brand, format):
     timeline['layout'] = 'photo-story'
     overlays = timeline['tracks']['text']
     overlays.clear()
-    intro = min(2, plan['scenes'][0]['out'] / 3) if plan['title'] else 0
-    outro_length = min(2, (duration - plan['scenes'][-1]['in']) / 3) if plan['cta'] or website else 0
-    outro = duration - outro_length
+    intro, outro = story_bookends(plan, website)
 
     def add(value, start, end, position, highlight=''):
         if value and start < end:
