@@ -5,7 +5,7 @@ import math
 import uuid
 from pathlib import Path
 
-from .plan import require, object_key
+from .plan import require, object_key, FORMATS
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / 'templates'
 PALETTES = [
@@ -62,6 +62,9 @@ def compile_timeline(draft, assets, for_export=True):
     require(mode != 'soft' or any(a['kind'] == 'video' for a in media), 'Soft music mode needs a video clip.')
     duration = draft.get('duration', recipe['duration'])
     require(finite(duration) and 5 <= duration <= 90, 'Choose a length between 5 and 90 seconds.')
+    ratio = draft.get('ratio', '9:16')
+    require(isinstance(ratio, str) and ratio in FORMATS, 'Choose 9:16, 4:5, 1:1 or 16:9.')
+    width, height = FORMATS[ratio]
     palette = next((p for p in PALETTES if p['id'] == draft.get('palette', 'midnight')), None)
     require(palette is not None, 'Choose a colour theme.')
     font = draft.get('font', 'clean')
@@ -110,6 +113,6 @@ def compile_timeline(draft, assets, for_export=True):
         tracks['audio'].append({'key': music, 'start': 0, 'duration': duration, 'volume': .14 if mode == 'soft' else .65,
                                 'duck': mode == 'soft', 'loop': True})
     return {'schema_version': 1, 'project_id': draft.get('id') or uuid.uuid4().hex, 'name': draft.get('name', '') or 'Untitled video',
-            'template': recipe['id'], 'mode': mode, 'duration': duration, 'width': 1080, 'height': 1920,
+            'template': recipe['id'], 'mode': mode, 'duration': duration, 'ratio': ratio, 'width': width, 'height': height,
             'style': {'palette': palette, 'font': font, 'logo': logo, 'text_style': recipe['text_style']},
             'tracks': tracks}

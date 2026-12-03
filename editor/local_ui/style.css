@@ -767,3 +767,37 @@ small {
 .upload-error {
   color: #a22b20 !important;
 }
+
+.ratio-choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+.ratio-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 5px;
+  min-height: 110px;
+}
+.ratio-option.selected {
+  background: #e5f1e9;
+  border: 2px solid #174f3d;
+}
+.ratio-frame {
+  display: block;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  height: 28px;
+  max-width: 50px;
+}
+.ratio-option small {
+  font-size: 10px;
+}
+.ratio-caption {
+  font-size: 12px;
+  margin-bottom: 24px;
+}

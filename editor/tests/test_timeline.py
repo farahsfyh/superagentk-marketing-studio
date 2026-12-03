@@ -35,6 +35,20 @@ def draft():
 
 
 class TimelineTests(unittest.TestCase):
+    def test_supported_ratios_and_invalid_dimensions(self):
+        expected = {'9:16': (1080,1920), '4:5': (1080,1350), '1:1': (1080,1080), '16:9': (1920,1080)}
+        p = draft()
+        original = copy.deepcopy(p['media'])
+        for ratio, dimensions in expected.items():
+            p['ratio'] = ratio
+            timeline = compile_timeline(p, assets())
+            self.assertEqual((timeline['width'],timeline['height']), dimensions)
+            self.assertEqual(p['media'], original)
+        for invalid in ('2:3', '', 123, []):
+            p['ratio'] = invalid
+            with self.assertRaises(PlanError):
+                compile_timeline(p, assets())
+
     def test_six_data_templates_and_exact_length_with_transition_overlaps(self):
         self.assertEqual(len(recipes()), 6)
         timeline = compile_timeline(draft(), assets())
@@ -141,6 +155,21 @@ class TimelineTests(unittest.TestCase):
 
 @unittest.skipUnless(executable('ffmpeg') and executable('ffprobe'), 'Install FFmpeg and FFprobe.')
 class TimelineMediaTests(unittest.TestCase):
+    def test_new_ratios_export_at_the_selected_resolution(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = LocalStore(root)
+            store.path('local').mkdir()
+            Image.new('RGB',(640,480),'#729a89').save(store.path('local/photo.jpg'))
+            p=draft()
+            p['media']=[{'key':'local/photo.jpg','caption':'Scene caption'}]
+            for ratio, dimensions in [('4:5',(1080,1350)),('1:1',(1080,1080)),('16:9',(1920,1080))]:
+                with self.subTest(ratio=ratio):
+                    p['ratio']=ratio
+                    result=render_timeline(compile_timeline(p,assets()),store,Path(root)/ratio.replace(':','-'))
+                    self.assertEqual((result['width'],result['height']),dimensions)
+                    self.assertAlmostEqual(result['duration'],5,delta=.1)
+                    self.assertTrue(probe(result['path'])['audio'])
+
     def test_mixed_photos_clips_crossfade_music_ducking_and_full_hd_export(self):
         with tempfile.TemporaryDirectory() as root:
             store = LocalStore(root)

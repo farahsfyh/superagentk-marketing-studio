@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 
-from .plan import require
+from .plan import require, FORMATS
 from .render import ffmpeg, probe, checksum, wrap
 from .timeline import fonts
 
@@ -11,7 +11,11 @@ from .timeline import fonts
 def render_timeline(timeline, store, root, quality='export'):
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    width, height = (1080, 1920) if quality == 'export' else (360, 640)
+    width, height = timeline['width'], timeline['height']
+    require((width, height) in FORMATS.values(), 'Unsupported export dimensions.')
+    if quality == 'preview':
+        factor = 360 / min(width, height)
+        width, height = round(width * factor / 2) * 2, round(height * factor / 2) * 2
     clips = sorted(timeline['tracks']['video'] + timeline['tracks']['image'], key=lambda c: c['start'])
     require(clips, 'Add media before rendering.')
     normal = f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30,format=yuv420p'
@@ -71,7 +75,7 @@ def render_timeline(timeline, store, root, quality='export'):
         png = root / f'text-{index}.png'
         layer = Image.new('RGBA', (width, height))
         draw = ImageDraw.Draw(layer)
-        size = int(width * .065)
+        size = int(min(width * .065, height * .045))
         face = ImageFont.truetype(str(font), size)
         lines = wrap(draw, overlay['text'], face, width * .82)
         require(len(lines) <= 4, 'Shorten the title or caption to fit its safe area.')
