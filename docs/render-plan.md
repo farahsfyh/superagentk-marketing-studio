@@ -9,7 +9,7 @@ python -m unittest discover -s editor/tests
 
 On Windows, set `EDITOR_TEST_FONT` to an installed TTF such as `C:/Windows/Fonts/arial.ttf` for the legacy media integration tests.
 
-The default address is `http://127.0.0.1:8765`. Pass `--ffmpeg` and `--ffprobe` if the executables are off PATH. Use `--port` and `--data` to start an isolated instance alongside an active session. The loopback server serves `editor/local_ui/index.html`, `app.js` and `style.css` directly.
+The default address is `http://127.0.0.1:8765`. Pass `--ffmpeg` and `--ffprobe` if the executables are off PATH. Use `--port` and `--data` to start an isolated instance alongside an active session. The loopback server serves `editor/local_ui/index.html`, `app.js`, `brand-profile.js` and `style.css` directly.
 
 ## Local API
 
@@ -22,6 +22,7 @@ Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-
 | POST `/api/assets?name=…&role=logo` | `Handler.do_POST` accepts raw file bytes and records the upload after metadata and derivative preparation. The role is optional. |
 | POST `/api/projects` | `Demo.save_project(draft)` saves the draft by ID. |
 | POST `/api/brand-kits` | `Demo.save_brand_kit({name, draft})` validates and saves brand details and style settings. |
+| POST `/api/brand-profiles` | `Demo.save_brand_profile({workspace_id?, profile})` creates or edits a profile. Send `{example: true}` to load the optional AITraining2U example. |
 | POST `/api/timeline` | `compile_timeline(draft, assets, for_export=False)` returns a browser preview timeline. |
 | POST `/api/exports` | `Demo.export({draft, consent})` saves the draft, compiles the export timeline and returns a job. |
 | POST `/api/previews` | `Demo.submit(plan)` validates a legacy segment plan and returns one preview job per selected format. |
@@ -39,10 +40,12 @@ Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-
 | --- | --- |
 | `projects` | Drafts keyed by project ID, including draft transcripts and corrections. |
 | `assets` | Array of upload records. Originals and prepared derivatives live below `<data>/local/assets/`. |
-| `brand_kits` | Records keyed by kit ID, each with ID, name, validated `brand` and selected style `settings`. |
+| `brand_kits` | Records keyed by kit ID, each with ID, name, validated `brand`, selected style `settings` and a reusable `profile`. |
 | `jobs` | Array of job records, each holding a compiled `timeline` or a legacy `plan` and format. Ready jobs hold output keys under `local/outputs/`. |
 | `transcriptions` | Task records keyed by ID with source key, language, trim range, status and result or error. |
 | `template_previews` | Optional mapping from template ID to MP4/JPG keys below `local/template-previews/`. |
+
+On startup, `migrate_brand_profiles` adds `brand_profile_version: 1` and backfills each existing kit's `profile` from its explicit brand and style values. Legacy fields and profile IDs are preserved. An internal kit label never becomes a business name. Approval defaults to review. The AITraining2U example is opt-in, and its HRDC claim is user-provided context. Generation should read filled facts through `Demo.brand_context(workspace_id)`, using the kit ID as the workspace ID.
 
 `Demo.export` reuses equivalent nonfailed jobs and assigns a new version when there is no equivalent nonfailed job for that project. The legacy preview path deduplicates by project and plan version and requires identical content for reuse. `Demo.run` uses one in-process executor thread for both render paths. It creates temporary scratch space and invokes FFmpeg and FFprobe through synchronous subprocess calls. The local job transitions from `queued` to `rendering` to `ready_for_review` or `failed`. A separate single-thread executor extracts audio and runs transcription; progress runs through `queued`, `extracting`, `loading_model`, `transcribing`, then `ready` or `failed`. Startup marks interrupted jobs as failed. The local executor does not replay persisted jobs. The hosted PostgreSQL and Drive workers are separate.
 

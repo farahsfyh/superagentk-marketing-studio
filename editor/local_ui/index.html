@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>SuperAgentK Video Editor</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -12,7 +13,8 @@
         ><span class="brand-icon">K</span> SuperAgentK
         <span class="brand-light">Video Editor</span></a
       ><span class="local-tag"><i></i> Local workspace</span
-      ><button id="save" class="quiet">Save draft</button>
+      ><button id="brand-profiles" class="quiet">Brand profile</button>
+      <button id="save" class="quiet">Save draft</button>
     </header>
     <div id="toast" role="status" aria-live="polite"></div>
     <main id="app"></main>
@@ -33,6 +35,7 @@
       type="file"
       accept=".png,.jpg,.jpeg,.webp"
     /><input hidden id="font-upload" type="file" accept=".ttf,.otf" />
+    <script src="/brand-profile.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

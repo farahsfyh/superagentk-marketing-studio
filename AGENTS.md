@@ -40,8 +40,9 @@ SuperAgentK's marketing mini app. An SME gives its business context and photos *
 ## Architecture notes
 
 - Start from the repo root with `python -m editor.local` at `http://127.0.0.1:8765`. `editor/local.py:main` binds a `ThreadingHTTPServer` to loopback. FFmpeg and FFprobe can be on PATH or supplied with `--ffmpeg` and `--ffprobe`. See [local setup](editor/LOCAL_DEMO.md) for dependencies. Use local Python checks for this flow.
-- `editor/local_ui/index.html`, `app.js` and `style.css` are served directly by `editor.local.handler`. The [local API map](docs/render-plan.md#local-api) lists every route.
+- `editor/local_ui/index.html`, `app.js`, `brand-profile.js` and `style.css` are served directly by `editor.local.handler`. The [local API map](docs/render-plan.md#local-api) lists every route.
 - `editor.local.Demo` keeps projects, assets, brand kits, jobs, transcription tasks and optional template preview entries in `.editor-local/state.json` by default. `--data` changes the root. Asset keys are relative to that root, such as `local/assets/…`, `local/outputs/…` and `local/template-previews/…`. Keep the data root private.
+- Read profile facts through `Demo.brand_context(workspace_id)`. The workspace ID is the brand kit ID in this local app. `editor.brand_profiles.migrate_brand_profiles()` backfills old kits at startup.
 - `editor.timeline.recipes()` reads the six schema-version-1 JSON files under `templates/`. `Demo.template_catalog()` adds preview URLs for installed local example media. The current recipes contain no prompts.
 - `Demo.export()` compiles the draft with `editor.timeline.compile_timeline()`. `Demo.run()` calls `editor.timeline_render.render_timeline()` for template exports. Legacy preview jobs use `editor.module.render_preview()` and `editor.render.render()`, with validation by `editor.plan.validate()`.
 - One in-process render executor thread handles queued jobs and launches FFmpeg/FFprobe subprocesses. Transcription runs in a separate single-thread executor. Job records persist, and interrupted jobs are marked failed on startup. The hosted PostgreSQL and Drive workers are separate from this local flow.

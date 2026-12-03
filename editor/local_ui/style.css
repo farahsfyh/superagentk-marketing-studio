@@ -956,3 +956,109 @@ small {
 .panel textarea,.job textarea{width:100%;min-height:95px;border:1px solid #cad7cc;border-radius:8px;padding:10px;font:inherit;margin-top:8px}.interview-question,.interview-answer{padding:14px;border:1px solid #dce3de;border-radius:9px;margin:14px 0;background:#f7f9f5}.brand-kit-list .font-card{margin:6px 0}.interview-answer h3{font-size:15px}
 
 .transcript-cue{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.transcript-cue label:nth-child(3){grid-column:1 / -1}.transcription-progress{padding:8px 0;overflow-wrap:anywhere}.transcription-progress p{max-height:180px;overflow:auto}.tabs{flex-wrap:wrap}
+
+.profile-form {
+  max-width: 760px;
+}
+.profile-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.profile-panel {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.profile-panel h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.profile-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.profile-field :is(input, textarea, select) {
+  width: 100%;
+  padding: 8px 10px;
+  color: var(--ink);
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+}
+.profile-field textarea {
+  min-height: 65px;
+  resize: vertical;
+}
+.profile-completeness {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+.profile-completeness progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+.profile-actions, .profile-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-chips label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.profile-chips button[aria-pressed="true"] {
+  background: var(--mint);
+  border-color: var(--green);
+}
+.profile-list, .profile-photo-list {
+  display: grid;
+  gap: 10px;
+}
+.profile-offer, .profile-photo {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.profile-panel button {
+  justify-self: start;
+}
+.profile-photo-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.profile-photo img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.profile-photo strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .topbar {
+    gap: 6px;
+  }
+  .topbar #brand-profiles {
+    padding: 6px;
+  }
+  .topbar .local-tag {
+    display: none;
+  }
+}
