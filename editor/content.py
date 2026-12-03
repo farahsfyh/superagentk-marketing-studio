@@ -10,7 +10,7 @@ from .director import compile_story, story_bookends
 from .plan import PlanError, require, text
 from .template_recipes import fill_prompt, load_recipes
 
-FORMATS = ('9:16', '1:1', '16:9')
+FORMATS = ('9:16', '4:5', '1:1', '16:9')
 ACTIVE = ('queued', 'writing', 'rendering')
 
 
@@ -91,6 +91,9 @@ class Content:
             inputs = source.get('inputs', {})
             fill_prompt(recipe, brand, inputs, [{}] * len(keys))
             inputs = {field['id']: inputs.get(field['id'], '').strip() for field in recipe['inputs']}
+            if recipe['id'] == 'before-after':
+                from .before_after_reel import validate_change
+                validate_change(inputs, next(iter(brand.get('languages', [])), 'en'))
             require(all(not value or text(value, 500) for value in inputs.values()),
                     'Keep each input to one line of 500 characters or fewer.')
             assets = {asset['key']: asset for asset in demo.state['assets']}
@@ -98,6 +101,9 @@ class Content:
                 asset = assets.get(key, {})
                 require(asset.get('kind') == 'image' and not asset.get('unavailable')
                         and demo.store.path(key).is_file(), 'Choose available uploaded photos.')
+            if recipe['id'] == 'before-after':
+                from .before_after_reel import validate_pair
+                validate_pair(demo.store, keys)
             require(sum(item['progress'] in ACTIVE for item in items.values()) < 8,
                     'Let some videos finish before generating more.')
             if hasattr(demo, 'campaigns'):
@@ -140,20 +146,22 @@ class Content:
             plan = primary.pop('creative_plan')
             generation = primary.pop('generation')
             timelines = [primary]
-            timelines.extend(compile_story(plan, recipe, assets, brand, ratio) for ratio in remaining)
+            timelines.extend(compile_story(plan, recipe, assets, brand, ratio, item['inputs']) for ratio in remaining)
             workspace = item['workspace_id']
             copy = captions.generate(demo.director.state, workspace, recipe, brand, item['inputs'], plan,
                                      strict_cap=bool(item.get('campaign')))
             with demo.lock:
                 history = demo.state['last_content_music']
-                track = music.choose(plan['music_mood'], history.get(workspace))
-            music_key = music.install(demo.store, track)
+                track = ({'file': 'before-after-score-v1', 'name': 'Before and after · original 96 BPM score',
+                          'mood': plan['music_mood'], 'license': 'Procedurally synthesised by the supplied skill'}
+                         if recipe['id'] == 'before-after' else music.choose(plan['music_mood'], history.get(workspace)))
+            music_key = None if recipe['id'] == 'before-after' else music.install(demo.store, track)
             voice = None
             if recipe['voiceover']:
                 intro, outro = story_bookends(plan, brand.get('contact', {}).get('website', ''))
                 voice = narration.render(demo.store, item['id'], plan, intro=intro, outro=outro)
             for timeline in timelines:
-                timeline['tracks']['audio'] = [{
+                timeline['tracks']['audio'] = [] if music_key is None else [{
                     'key': music_key, 'start': 0, 'duration': timeline['duration'],
                     'volume': .55 if voice else 1, 'duck': True, 'loop': True,
                 }]

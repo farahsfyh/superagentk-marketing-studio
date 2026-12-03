@@ -16,6 +16,9 @@ from .styling import text_layer
 def render_timeline(timeline, store, root, quality='export'):
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
+    if timeline.get('before_after_reel'):
+        from .before_after_reel import render
+        return render(timeline, store, root, quality)
     width, height = timeline['width'], timeline['height']
     require((width, height) in FORMATS.values(), 'Unsupported export dimensions.')
     if quality == 'preview':
@@ -165,9 +168,10 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         current = 'branded'
         index += 1
     accent = style['palette']['accent'].replace('#', '0x')
-    filters += [f'color=c={accent}:s={width}x{max(4,height//128)}:r=30:d={timeline["duration"]}[progress]',
-                f'[{current}][progress]overlay=x=\'-w+w*t/{timeline["duration"]}\':y=H-h[withprogress]']
-    current = 'withprogress'
+    if not timeline.get('before_after_reel'):
+        filters += [f'color=c={accent}:s={width}x{max(4,height//128)}:r=30:d={timeline["duration"]}[progress]',
+                    f'[{current}][progress]overlay=x=\'-w+w*t/{timeline["duration"]}\':y=H-h[withprogress]']
+        current = 'withprogress'
     audio_start = len(filters)
     audio = '0:a'
     if timeline.get('narration_key'):
@@ -185,8 +189,9 @@ def finish_timeline(timeline, store, root, width=None, height=None):
             filters += [f'[{audio}][music]amix=inputs=2:duration=first:normalize=0[mixed]']
         audio = 'mixed'
     if timeline.get('interview') or timeline.get('normalize_audio'):
+        target_tp = '-1.5' if timeline.get('before_after_reel') else '-1'
         # Analyse the exact mixed stream, then apply the measured second pass.
-        measure = filters[audio_start:] + [f'[{audio}]loudnorm=I=-14:TP=-1:LRA=11:print_format=json[measure]']
+        measure = filters[audio_start:] + [f'[{audio}]loudnorm=I=-14:TP={target_tp}:LRA=11:print_format=json[measure]']
         analysis = run([os.environ.get('FFMPEG', 'ffmpeg'), '-hide_banner', '-nostdin', '-loglevel', 'info',
                         '-filter_complex_threads', '1', '-protocol_whitelist', 'file,pipe', *args,
                         '-filter_complex', ';'.join(measure), '-map', '[measure]',
@@ -195,7 +200,7 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         require(matches,'Could not measure audio loudness.')
         loudness=json.loads(matches[-1])
         require(all(str(loudness[k]) not in ('-inf','inf','nan') for k in ('input_i','input_tp','input_lra','input_thresh','target_offset')),'Audio is silent or cannot be measured.')
-        normalizer=(f"loudnorm=I=-14:TP=-1:LRA=11:measured_I={loudness['input_i']}:measured_TP={loudness['input_tp']}:"
+        normalizer=(f"loudnorm=I=-14:TP={target_tp}:LRA=11:measured_I={loudness['input_i']}:measured_TP={loudness['input_tp']}:"
                     f"measured_LRA={loudness['input_lra']}:measured_thresh={loudness['input_thresh']}:offset={loudness['target_offset']}:linear=true")
         filters.append(f'[{audio}]{normalizer}[finalaudio]')
     else:

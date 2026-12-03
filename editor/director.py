@@ -134,7 +134,7 @@ def story_bookends(plan, website):
     return intro, duration - outro_length
 
 
-def compile_story(plan, template, assets, brand, format):
+def compile_story(plan, template, assets, brand, format, inputs=None):
     look = dict(template['look_defaults'])
     if brand.get('colours'):
         palette = next(p for p in PALETTES if p['id'] == look['palette'])
@@ -175,6 +175,9 @@ def compile_story(plan, template, assets, brand, format):
         add(scene['subline'], start, end, 'story-subline')
     add(plan['cta'], outro, duration, 'story-headline')
     add(website, outro, duration, 'story-subline')
+    if template['id'] == 'before-after':
+        from .before_after_reel import recipe_config
+        timeline['before_after_reel'] = recipe_config(plan, brand, inputs or {})
     return timeline
 
 
@@ -244,6 +247,8 @@ class Director:
         # Validate required inputs and photo count before a provider can be called.
         fill_prompt(template, brand, inputs, [{}] * len(asset_keys))
         inputs = {field['id']: inputs.get(field['id'], '').strip() for field in template['inputs']}
+        if template_id == 'before-after' and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
+            raise PlanError('Before and after uses a fixed 15.6-second beat edit. Choose another template for shorter cuts.')
         require(all(not value or text(value, 500) for value in inputs.values()),
                 'Keep each input to one line of 500 characters or fewer.')
         by_key = {asset['key']: asset for asset in assets}
@@ -251,12 +256,18 @@ class Director:
             asset = by_key.get(key, {})
             require(asset.get('kind') == 'image' and not asset.get('unavailable')
                     and self.demo.store.path(key).is_file(), 'Choose available uploaded photos.')
+        if template_id == 'before-after':
+            from .before_after_reel import validate_pair
+            validate_pair(self.demo.store, asset_keys)
         language = previous['language'] if previous else next(iter(brand.get('languages', [])), 'en')
         language_match = re.search(r'\b(malay|melayu|english|chinese|mandarin)\b|中文|华语', change.casefold())
         if language_match:
             name = language_match[0]
             language = 'ms' if name in ('malay', 'melayu') else 'en' if name == 'english' else 'zh'
         copy = allowed_copy(brand, inputs, template, language)
+        if template_id == 'before-after':
+            from .before_after_reel import validate_change
+            validate_change(inputs, language)
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
         if previous:
             template = dict(template)
@@ -265,6 +276,12 @@ class Director:
                 template['duration_range'] = {'min': original_duration, 'max': original_duration}
             fallback, price_first = revision_defaults(
                 template, brand, inputs, previous, change, language, copy, fallback)
+            if template_id == 'before-after':
+                # Regenerating an older slideshow must adopt the new fixed skill edit.
+                template['duration_range'] = {'min': 469 / 30, 'max': 469 / 30}
+                for index, scene in enumerate(fallback['scenes']):
+                    scene['in'] = round(index * 469 / len(fallback['scenes'])) / 30
+                    scene['out'] = round((index + 1) * 469 / len(fallback['scenes'])) / 30
             validate_creative(fallback, template, asset_keys, language, copy)
         self.state.initialize()
         text_selection = Selection.from_env('TEXT')
@@ -326,7 +343,7 @@ class Director:
             require(offline_supported, 'The Director could not apply that change. Try a shorter cut or a language change.')
             plan = fallback
             validate(plan)
-        timeline = compile_story(plan, template, assets, brand, format)
+        timeline = compile_story(plan, template, assets, brand, format, inputs)
         timeline['creative_plan'] = plan
         timeline['generation'] = {'source': text_selection.provider if accepted else 'rule-based',
                                   'text_attempts': attempts, 'vision': vision}

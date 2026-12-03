@@ -1,0 +1,17 @@
+{
+  "before": "before.png",
+  "after": "after.png",
+  "output": "before_after.mp4",
+  "background_mode": "solid",
+  "background": "#f6f1e8",
+  "subject_box": [0, 0, 1080, 1080],
+  "callouts": [],
+  "tags": ["BEFORE", "AFTER"],
+  "titles": [
+    {"kicker": "Before", "headline": "See the *before.*", "em": "muted"},
+    {"kicker": "After", "headline": "See the *after.*"},
+    {"kicker": "The change", "headline": "Describe the supplied change"},
+    {"headline": "Compare the *two.*"},
+    {"kicker": "After", "headline": "See the *after.*"}
+  ]
+}
