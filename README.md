@@ -34,8 +34,14 @@ The retired Streamlit entrypoint displays a notice and stops.
 The **Before and after** starter uses the bundled transformation-reel skill for
 a fixed 15.6-second reveal, comparison slider and original beat-matched music.
 Upload matching views in Before/After order and give a short description of the
-change. Client renders support all four formats, including 4:5. See the
-[template notes](editor/LOCAL_DEMO.md#before-and-after-transformation-reel).
+change.
+
+The **Countdown** starter uses the supplied arch-reveal skill with a rolling
+calendar day, month/year and an original 100 BPM score. Give the occasion, date
+and one to four photos in story order.
+
+Both skills render locally and support all four formats, including 4:5. See the
+[template notes](editor/LOCAL_DEMO.md).
 
 ## Create and schedule content
 

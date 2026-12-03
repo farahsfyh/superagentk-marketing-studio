@@ -1,0 +1,28 @@
+{
+  "images": [
+    "photo-1.png"
+  ],
+  "date": {
+    "day": 19,
+    "month": "December 2027"
+  },
+  "counter_label": "The date",
+  "place": "",
+  "safe_fit": true,
+  "titles": [
+    {
+      "headline": "Something\nto look forward to?"
+    },
+    {
+      "headline": "Your supplied occasion"
+    },
+    {
+      "headline": "Save the date"
+    }
+  ],
+  "end": {
+    "line": "On",
+    "cta": "Save the date"
+  },
+  "output": "countdown.mp4"
+}

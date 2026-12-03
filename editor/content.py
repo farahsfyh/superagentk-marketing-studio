@@ -94,6 +94,9 @@ class Content:
             if recipe['id'] == 'before-after':
                 from .before_after_reel import validate_change
                 validate_change(inputs, next(iter(brand.get('languages', [])), 'en'))
+            if recipe['id'] == 'countdown':
+                from .countdown_reel import validate_inputs
+                validate_inputs(inputs, next(iter(brand.get('languages', [])), 'en'))
             require(all(not value or text(value, 500) for value in inputs.values()),
                     'Keep each input to one line of 500 characters or fewer.')
             assets = {asset['key']: asset for asset in demo.state['assets']}
@@ -154,8 +157,11 @@ class Content:
                 history = demo.state['last_content_music']
                 track = ({'file': 'before-after-score-v1', 'name': 'Before and after · original 96 BPM score',
                           'mood': plan['music_mood'], 'license': 'Procedurally synthesised by the supplied skill'}
-                         if recipe['id'] == 'before-after' else music.choose(plan['music_mood'], history.get(workspace)))
-            music_key = None if recipe['id'] == 'before-after' else music.install(demo.store, track)
+                         if recipe['id'] == 'before-after' else
+                         {'file': 'countdown-score-v1', 'name': 'Countdown · original 100 BPM score',
+                          'mood': plan['music_mood'], 'license': 'Procedurally synthesised by the supplied skill'}
+                         if recipe['id'] == 'countdown' else music.choose(plan['music_mood'], history.get(workspace)))
+            music_key = None if recipe['id'] in ('before-after', 'countdown') else music.install(demo.store, track)
             voice = None
             if recipe['voiceover']:
                 intro, outro = story_bookends(plan, brand.get('contact', {}).get('website', ''))
