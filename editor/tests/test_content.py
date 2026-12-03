@@ -53,6 +53,15 @@ class ContentWorkflowTest(unittest.TestCase):
         return {'workspace_id': self.workspace, 'template': 'showcase-tour',
                 'asset_keys': self.keys[:3], 'permission': True, **changes}
 
+    def test_generation_uses_current_owner_auto_approval(self):
+        profile = dict(self.demo.state['brand_kits'][self.workspace]['profile'], approval='auto')
+        self.demo.save_brand_profile({'workspace_id': self.workspace, 'profile': profile})
+        item = self.submit(self.initial())
+        self.assertEqual(item['progress'], 'ready')
+        self.assertEqual(item['status'], 'scheduled')
+        self.assertEqual(item['approval_source'], 'auto')
+        self.assertEqual(item['post_id'], 'A000001')
+
     def test_formats_approval_revision_and_regeneration(self):
         item = self.submit(self.initial(formats=['9:16', '1:1', '16:9']))
         self.assertEqual(item['progress'], 'ready')

@@ -128,8 +128,9 @@ Each item carries `id`, `workspace_id`, `template`, `inputs`, `asset_keys`,
 `change`, a snapshot of supplied brand facts, generation metadata and
 `progress` (queued, writing, rendering, ready, or failed). Creation starts as
 a draft. Approval records `approved_at` and changes status to approved.
-Scheduled and posted are reserved for the queue stages. Captions starts as
-an empty object.
+The queue adds scheduled, submitted, posted and failed states. See the
+[publishing contract](publishing.md) for scheduling and receipt handling.
+Captions starts as an empty object.
 
 The local executor calls the Director once per attempt and compiles its
 validated plan for the remaining requested ratios. It renders the same plan

@@ -209,3 +209,8 @@ provide a suitable CJK font (for example Noto Sans CJK on Linux). Recognition
 accuracy varies with speech, dialect, background noise and mixed languages;
 Chinese selection means Mandarin recognition, not translation or Cantonese support.
 No final-render speech-verification gate is claimed.
+
+## Content queue
+
+The local queue runs with Mock by default. See [Queue and publishing](../docs/publishing.md)
+for approval, scheduling, and optional Google Sheet or webhook configuration.

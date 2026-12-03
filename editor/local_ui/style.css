@@ -1229,3 +1229,20 @@ small {
     display: none;
   }
 }
+
+.queue-toolbar, .queue-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.queue-toolbar { justify-content:space-between; margin:12px 0; }
+.queue-toolbar h2 { margin:0; }
+.queue-calendar table { width:100%; table-layout:fixed; border-collapse:collapse; }
+.queue-calendar th, .queue-calendar td { text-align:center; padding:3px; }
+.queue-calendar td { border:1px solid rgba(140,150,175,.24); }
+.queue-day { width:100%; padding:5px; min-height:42px; }
+.queue-day small { display:block; font-size:.75em; }
+.queue-day[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:-2px; }
+.queue-card { border:1px solid rgba(140,150,175,.35); border-radius:12px; margin:12px 0; padding:16px; }
+.queue-card p { margin:4px 0 10px; }
+.queue-receipt ul { display:flex; flex-wrap:wrap; gap:4px 16px; padding:0; list-style:none; }
+.queue-actions details { min-width:0; }
+.queue-actions summary { cursor:pointer; }
+.queue-schedule { display:grid; gap:12px; max-width:420px; margin:12px 0; }
+.queue-schedule fieldset { display:flex; flex-wrap:wrap; gap:6px 12px; }

@@ -6,7 +6,7 @@ const contentStages = {
   queued: "Waiting to start", writing: "Writing the story…", rendering: "Rendering…",
 };
 const contentStatuses = {
-  approved: "Approved", scheduled: "Scheduled", posted: "Posted", failed: "Failed",
+  approved: "Approved", scheduled: "Scheduled", submitted: "Submitted", posted: "Posted", failed: "Failed",
 };
 
 function contentStatus(item) {
@@ -117,6 +117,7 @@ async function contentAction(action) {
     origin?.removeAttribute("aria-busy");
     buttons.forEach(button => { button.disabled = false; });
     if (resultId && screen === "content-result") refreshContentResult();
+    refreshQueue();
   }
 }
 
@@ -286,7 +287,7 @@ function refreshContentResult() {
   if (!panel || !item) return;
   const readyJobs = new Map(state.jobs.filter(job => job.content_id === item.id && job.result)
     .map(job => [job.id, job.result]));
-  const signature = JSON.stringify([item.id, item.status, item.progress, item.error, readyJobs.size, item.captions]);
+  const signature = JSON.stringify([item.id, item.status, item.progress, item.error, readyJobs.size, item.captions, item.post_results, item.post_error]);
   if (panel.dataset.signature === signature) return;
   panel.dataset.signature = signature;
   panel.replaceChildren();
@@ -376,16 +377,24 @@ function refreshContentResult() {
     changeButton.onclick = null;
     changeBox.focus();
   };
-  const approve = button(item.status === "approved" ? "Approved" : "Approve", () => contentAction(async () => {
+  const approve = button("Approve", () => contentAction(async () => {
     state.content_items[item.id] = await api("/api/content/approve", { id: item.id });
-    refreshContentResult();
+    if (screen !== "content-result") return;
+    if (state.queue_version) go("content-queue");
+    else refreshContentResult();
   }), "primary");
-  approve.disabled = item.status !== "draft";
+  approve.hidden = item.status !== "draft";
   append(actions, button("Regenerate", () => contentAction(() => reviseContent(item))), changeForm, approve);
-  panel.append(actions);
+  panel.append(actions, queueReceipt(item));
 }
 
 function renderContentScreen() {
+  if (screen === "content-queue") {
+    const panel = el("section");
+    panel.id = "content-queue";
+    app.append(panel);
+    return refreshQueue();
+  }
   if (screen === "content-templates") return append(app, heading("1. Pick a template", "Choose a story for your photos."), contentGallery());
   if (screen === "content-details") return contentDetails();
   if (screen === "content-formats") return contentFormats();
@@ -401,4 +410,190 @@ function renderContentScreen() {
     try { state.settings = await api("/api/settings", { advanced_editor: value }); }
     finally { if (screen === "settings") render(); }
   }));
+}
+let queueMonth = new Date();
+let queueDay = "";
+
+function queueDateKey(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(
+    part => String(part).padStart(2, "0")).join("-");
+}
+
+function queueTitle(item) {
+  return item.creative_plan?.title || starterTemplates.find(row => row.id === item.template)?.name || "Untitled video";
+}
+
+function queueReceipt(item) {
+  const receipt = el("div", undefined, "queue-receipt");
+  if (item.post_id) {
+    const publisher = item.publisher === "mock" ? "Mock publisher" : item.publisher === "sheet" ? "Google Sheet" : "Webhook";
+    receipt.append(el("small", [item.post_id, publisher].join(" · ")));
+  }
+  if (item.post_error) receipt.append(el("p", item.post_error));
+  const resultList = el("ul");
+  for (const platform of item.platforms || []) {
+    const result = item.post_results?.[platform];
+    const status = contentStatuses[result?.status] || (item.schedule_at ? "Scheduled" : "");
+    resultList.append(el("li", [platform, status, result?.error].filter(Boolean).join(" · ")));
+  }
+  if (resultList.children.length) receipt.append(resultList);
+  return receipt;
+}
+
+function queueCalendar(items, invalidate) {
+  const calendar = el("section", undefined, "queue-calendar");
+  calendar.setAttribute("aria-label", "Scheduled posts calendar");
+  const year = queueMonth.getFullYear();
+  const month = queueMonth.getMonth();
+  const first = new Date(year, month, 1);
+  const move = offset => {
+    queueMonth = new Date(year, month + offset, 1);
+    queueDay = "";
+    invalidate();
+  };
+  const toolbar = el("div", undefined, "queue-toolbar");
+  append(toolbar, button("Previous month", () => move(-1), "quiet"),
+    el("h2", first.toLocaleDateString(undefined, { month: "long", year: "numeric" })),
+    button("Next month", () => move(1), "quiet"));
+  const table = el("table");
+  const header = el("tr");
+  for (let day = 0; day < 7; day++) {
+    const label = new Date(2024, 0, day + 1).toLocaleDateString(undefined, { weekday: "short" });
+    const column = el("th", label);
+    column.scope = "col";
+    header.append(column);
+  }
+  table.createTHead().append(header);
+  const body = table.createTBody();
+  const counts = new Map();
+  for (const item of items) {
+    if (!item.schedule_at) continue;
+    const key = queueDateKey(new Date(item.schedule_at));
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const start = (first.getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  for (let week = 0; week < Math.ceil((start + days) / 7); week++) {
+    const row = body.insertRow();
+    for (let weekday = 0; weekday < 7; weekday++) {
+      const cell = row.insertCell();
+      const day = week * 7 + weekday - start + 1;
+      if (day < 1 || day > days) continue;
+      const date = new Date(year, month, day);
+      const key = queueDateKey(date);
+      const count = counts.get(key) || 0;
+      const control = button(String(day), () => {
+        queueDay = queueDay === key ? "" : key;
+        invalidate();
+      }, "quiet queue-day");
+      control.setAttribute("aria-label", date.toLocaleDateString() + ", " + count + (count === 1 ? " post" : " posts"));
+      control.setAttribute("aria-pressed", String(queueDay === key));
+      if (count) control.append(el("small", String(count)));
+      cell.append(control);
+    }
+  }
+  append(calendar, toolbar, table);
+  return calendar;
+}
+
+function queueSchedule(item, options, submit) {
+  const details = el("details");
+  const caption = item.status === "draft" ? "Approve and schedule"
+    : item.status === "scheduled" ? "Reschedule" : "Schedule";
+  details.append(el("summary", caption));
+  if (!options || options.error) {
+    details.append(el("p", options?.error || "Choose an available brand profile."));
+    return details;
+  }
+  const form = el("form", undefined, "queue-schedule");
+  const date = el("input");
+  date.type = "datetime-local";
+  date.required = true;
+  const schedule = item.schedule_at ? new Date(item.schedule_at) : new Date(Date.now() + 120000);
+  const hour = String(schedule.getHours()).padStart(2, "0");
+  const minute = String(schedule.getMinutes()).padStart(2, "0");
+  date.value = queueDateKey(schedule) + "T" + hour + ":" + minute;
+  form.append(labeledControl("Schedule time (local)", date));
+  const group = el("fieldset");
+  group.append(el("legend", "Platforms"));
+  const chosen = new Set(item.platforms || options.platforms);
+  const supported = options.publisher === "sheet" ? options.platforms : ["FB", "IG", "TikTok", "LinkedIn", "X", "Threads"];
+  for (const platform of supported) {
+    const input = contentCheck(group, platform, chosen.has(platform), checked => {
+      if (checked) chosen.add(platform);
+      else chosen.delete(platform);
+    });
+    input.disabled = options.publisher === "sheet";
+  }
+  const save = el("button", caption, "primary");
+  save.type = "submit";
+  append(form, group, save);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const time = new Date(date.value);
+    if (!Number.isFinite(time.getTime())) return toast("Choose a valid schedule time.");
+    submit("schedule", { schedule_at: time.toISOString(), platforms: [...chosen], approve: item.status === "draft" });
+  };
+  details.append(form);
+  return details;
+}
+
+function refreshQueue() {
+  const panel = $("content-queue");
+  if (!panel || contentBusy) return;
+  const items = Object.values(state.content_items || {}).reverse();
+  const options = state.publishing_options || {};
+  const signature = JSON.stringify([
+    items.map(item => [item.id, item.status, item.progress, item.schedule_at, item.post_attempts,
+      item.post_results, item.post_error, item.creative_plan?.title]),
+    options, queueDateKey(queueMonth), queueDay,
+  ]);
+  if (panel.dataset.signature === signature) return;
+  // Keep unfinished schedule edits when a different post changes during a poll.
+  if (panel.querySelector("details[open]")?.contains(document.activeElement)) return;
+  const invalidate = () => {
+    panel.dataset.signature = "";
+    refreshQueue();
+  };
+  panel.dataset.signature = signature;
+  panel.replaceChildren();
+  append(panel, heading("Queue", "Review, schedule and track posts."), queueCalendar(items, invalidate));
+  const visible = queueDay ? items.filter(item =>
+    item.schedule_at && queueDateKey(new Date(item.schedule_at)) === queueDay) : items;
+  const toolbar = el("div", undefined, "queue-toolbar");
+  toolbar.append(el("h2", queueDay || "All content"));
+  if (queueDay) toolbar.append(button("Show all content", () => { queueDay = ""; invalidate(); }, "quiet"));
+  panel.append(toolbar);
+  if (!visible.length) panel.append(el("p", queueDay ? "No posts scheduled for this day." : "Create a video to start your queue."));
+  for (const item of visible) {
+    const card = el("article", undefined, "queue-card");
+    const open = button(queueTitle(item), () => showContent(item.id), "quiet");
+    const meta = [state.brand_kits[item.workspace_id]?.profile?.business_name, contentStatus(item)];
+    if (item.schedule_at) meta.push(new Date(item.schedule_at).toLocaleString());
+    append(card, open, el("p", meta.filter(Boolean).join(" · ")), queueReceipt(item));
+    const change = (action, payload = {}) => contentAction(async () => {
+      const changed = await api("/api/queue/" + action, { id: item.id, ...payload });
+      if (action === "delete") delete state.content_items[item.id];
+      else state.content_items[item.id] = changed;
+      panel.querySelectorAll("details[open]").forEach(details => { details.open = false; });
+    });
+    const actions = el("div", undefined, "queue-actions");
+    if (item.progress === "ready" && ["draft", "approved", "scheduled"].includes(item.status) && !item.post_attempts) {
+      if (item.status === "draft") {
+        actions.append(button("Approve", () => contentAction(async () => {
+          state.content_items[item.id] = await api("/api/content/approve", { id: item.id });
+        }), "quiet"));
+      }
+      actions.append(queueSchedule(item, options[item.workspace_id], change));
+      if (item.status === "scheduled") actions.append(button("Unschedule", () => change("unschedule"), "quiet"));
+    }
+    if (["ready", "failed"].includes(item.progress)
+        && (!item.post_attempts || ["posted", "failed"].includes(item.status))) {
+      actions.append(button("Delete", () => {
+        if (window.confirm("Delete this item from the queue?")) change("delete");
+      }, "quiet"));
+    }
+    append(card, actions);
+    panel.append(card);
+  }
 }

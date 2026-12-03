@@ -18,6 +18,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 from .module import render_preview
 from .director import Director
 from .content import Content, migrate_content
+from .post_queue import PostQueue, migrate_queue
 from .timeline import compile_timeline, fonts, MODES, PALETTES
 from .template_recipes import load_recipes, public_recipe
 from .timeline_render import render_timeline
@@ -94,6 +95,8 @@ class Demo:
             if job['status'] in ('queued', 'rendering'):
                 job.update(status='failed', error='Local server stopped. Submit a new version to retry.')
         migrate_content(self.state)
+        migrate_queue(self.state)
+        self.post_queue = PostQueue(self)
         self.content = Content(self)
         self.save()
 
@@ -371,7 +374,7 @@ def handler(demo):
                     path = selected_font['path']
                 elif route == '/api/state':
                     with demo.lock:
-                        return self.reply(200, demo.state)
+                        return self.reply(200, {**demo.state, 'publishing_options': demo.post_queue.workspace_options()})
                 elif route.startswith('/media/'):
                     key = route[7:]
                     with demo.lock:
@@ -421,6 +424,14 @@ def handler(demo):
         def do_POST(self):
             try:
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Invalid local host.')
+                if urlsplit(self.path).path == '/api/queue/callback':
+                    try:
+                        length = int(self.headers.get('Content-Length', '0'))
+                        require(0 < length <= 65536, 'Invalid callback size.')
+                        receipt = json.loads(self.rfile.read(length))
+                        return self.reply(200, demo.post_queue.callback(self.headers, receipt))
+                    except (ValueError, TypeError, KeyError, OSError):
+                        return self.reply(400, {'error': 'The posting callback was rejected.'})
                 require(self.headers.get('X-Editor-Request') == '1', 'Missing local request header.')
                 origin = self.headers.get('Origin')
                 require(not origin or origin == 'http://' + self.headers['Host'], 'Cross-origin requests are blocked.')
@@ -475,6 +486,7 @@ def handler(demo):
                     return self.reply(201, asset)
                 require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions',
                                        '/api/content', '/api/content/approve', '/api/content/rewrite-caption',
+                                       '/api/queue/schedule', '/api/queue/unschedule', '/api/queue/delete',
                                        '/api/settings'), 'Unknown operation.')
                 require(0 < length <= 1024 * 1024, 'Plan is too large.')
                 plan = json.loads(self.rfile.read(length))
@@ -484,6 +496,8 @@ def handler(demo):
                     return self.reply(200, demo.content.rewrite_caption(plan))
                 if route.path == '/api/content/approve':
                     return self.reply(200, demo.content.approve(plan))
+                if route.path.startswith('/api/queue/'):
+                    return self.reply(200, demo.post_queue.change(plan, route.path.rsplit('/', 1)[1]))
                 if route.path == '/api/settings':
                     return self.reply(200, demo.save_settings(plan))
                 if route.path == '/api/transcriptions':
@@ -522,12 +536,14 @@ def main():
         demo.install_template_previews(args.template_previews)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), handler(demo))
     print(f'Local Video Editor: http://127.0.0.1:{args.port}', flush=True)
+    demo.post_queue.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        demo.post_queue.close()
         demo.pool.shutdown(wait=True)
         demo.transcription_pool.shutdown(wait=True)
 
