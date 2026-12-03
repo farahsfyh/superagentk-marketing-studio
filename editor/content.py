@@ -55,7 +55,7 @@ class Content:
         selected = {photo['asset_key'] for photo in ranked[:recipe['photos']['max']]}
         return [photo['asset_key'] for photo in photos if photo['asset_key'] in selected]
 
-    def request(self, payload, *, campaign=None):
+    def request(self, payload, *, campaign=None, requested_schedule_at=None):
         require(isinstance(payload, dict), 'Choose content to generate.')
         demo = self.demo
         with demo.lock:
@@ -109,6 +109,8 @@ class Content:
                     'status': 'draft', 'progress': 'queued', 'created_at': timestamp(),
                     'brand_snapshot': copy.deepcopy(brand),
                     'parent_id': parent['id'] if parent else None, 'change': change.strip()}
+            if requested_schedule_at is not None:
+                item['requested_schedule_at'] = requested_schedule_at
             if campaign:
                 item['campaign'] = campaign
             elif parent and parent.get('campaign'):
