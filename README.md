@@ -1,60 +1,84 @@
-## Video Editor replacement in progress
+# SuperAgentK Content Autopilot
 
-The November 19 PRD and owner decision change the target to editing real footage.
-The [engine milestone](editor/README.md) adds versioned plans, rendering and
-persistent worker storage. The current deployment remains on the generator until
-the reference-reel gate and the subsequent editor UI milestone are ready.
+A local marketing app: save a business profile once, choose a template and photos,
+then generate a video and social captions. Review it, request a change, or approve
+it for a scheduled publishing workflow. The old manual editor and editable
+Malay, English and Mandarin transcription remain available under Advanced edit.
 
-# SuperAgentK Video Studio
+## Run the local app
 
-A private Streamlit app with a bundled Mock provider and live BytePlus ModelArk text-to-video. Mock works immediately.
+Use Python 3.10+ with FFmpeg and FFprobe installed:
 
-## Deploy to Streamlit Community Cloud
-
-1. Sign in at [Streamlit Community Cloud](https://share.streamlit.io/) and connect the GitHub account that owns the private repository. Grant private-repository access when Streamlit prompts for it.
-2. Choose **Create app** and use repository **farahsfyh/superagentk-video-studio**, branch **main**, and entrypoint **streamlit_app.py**.
-3. Keep the app private. Anyone allowed to open it can see this studio's shared library and use its BytePlus account.
-4. For live video, add the following to **Advanced settings → Secrets**. Replace the illustrative values with your configuration. Use a ModelArk key and activated model or endpoint from the same region.
-
-```toml
-BYTEPLUS_API_KEY = "your-modelark-api-key"
-BYTEPLUS_MODEL_ID = "dreamina-seedance-2-0-mini-260615"
-BYTEPLUS_REGION = "ap-southeast-1"
-BYTEPLUS_ESTIMATED_USD_PER_SECOND = "0.10"
-BYTEPLUS_MONTHLY_CAP_USD = "10.00"
+```powershell
+python -m pip install -r editor/requirements.txt
+python -m editor.local
 ```
 
-Use **Models → Test Seedance key** to check key access without submitting a video. BytePlus verifies access to the selected model when a video is submitted. The studio spend cap uses your entered estimate. BytePlus bills the actual usage.
+Open **http://127.0.0.1:8765/**. If media tools are not on PATH:
 
-## Run locally
-
-```bash
-python -m pip install -r requirements.txt
-python -m streamlit run streamlit_app.py --server.address 127.0.0.1
+```powershell
+python -m editor.local --ffmpeg C:/tools/ffmpeg.exe --ffprobe C:/tools/ffprobe.exe
 ```
 
-Set the same values as environment variables or in the ignored `.streamlit/secrets.toml` file.
+For local speech recognition, also install:
 
-## Storage
+```powershell
+python -m pip install -r editor/transcription-requirements.txt
+```
 
-Job metadata, brand presets and MP4s use SQLite and the server's local disk. Set `STUDIO_DATA_DIR` to a persistent volume when self-hosting. Community Cloud local files can be lost when the app is rebuilt or restarted, so download clips you need to keep. Open the job in the library to resume checking a pending BytePlus generation.
+The speech model downloads on first use. Choose an installed CJK font for Chinese
+output; Windows Chinese sans is detected, and Linux operators can install Noto
+Sans CJK. The full setup guide is [editor/LOCAL_DEMO.md](editor/LOCAL_DEMO.md).
+The retired Streamlit entrypoint displays a notice and stops.
 
-Existing videos, presets, and keys in the Sites app require a separate migration. Enter the model credentials in Streamlit Secrets.
+## Create and schedule content
 
-## Streamlit deployment
+1. Fill in **Brand profile** with the business facts, languages, style and photo
+   library. The AITraining2U profile is an optional example, not another client's
+   default. Review approval is the default.
+2. Pick one of seven templates, enter any required facts, and choose photos or
+   let the app select from the library.
+3. Choose formats and **Generate**. The app writes a story, renders the original
+   photos with text and licensed music, and prepares long and short post copy.
+4. Use **Regenerate**, **Change it**, or **Approve**. The Queue displays schedules,
+   submission state and individual platform results.
+5. In **Campaigns**, turn one brief into a dated plan, remove unwanted items,
+   and generate the accepted items. Weekly autopilot is off until enabled;
+   dry runs make previews without queuing posts.
 
-The existing app uses branch `main` and the entrypoint
-`SuperAgentK Streamlit GitHub files/streamlit_app.py`.
-Install dependencies from the root `requirements.txt`.
+Mock text/vision and publishing are the defaults. They run without paid API keys
+or real social posting. Mock publishing writes local outbox receipts. Speech
+transcription uses a locally cached model; optional Windows narration requires a
+matching installed voice and is disabled in the shipped templates.
 
-## Storyboards
+## Operator integrations
 
-In **Create video**, select **Storyboard**, choose a provider and aspect ratio,
-then edit the names, prompts, and lengths of two to five scenes. Review the
-estimated generation cost before submitting. Keep the storyboard open to
-submit and check scene jobs, or resume from **Library → Storyboards**.
-You can edit and retry a failed scene individually. Download the combined
-silent MP4 when all scenes finish and FFmpeg has assembled them.
+- [Director and model configuration](docs/render-plan.md)
+- [Private Google Drive/Sheet and n8n publishing](docs/publishing.md)
+- [Renderer contracts and local API](docs/render-plan.md)
+- [Interview workflow and client branding](docs/interview-reel-guide.md)
 
-Streamlit Community Cloud installs FFmpeg from `packages.txt`. For local
-runs, install FFmpeg on your PATH or set `STUDIO_FFMPEG` to its executable.
+Real generation providers need operator credentials and cost settings; live
+publishing needs the configured Drive/Sheet or n8n destination and its
+permissions. Keep secrets in environment variables or a private settings file
+outside the repository. Generated content needs the workspace's review/auto
+approval rule, including when requested by an agent.
+
+## Data and testing
+
+Local metadata, media and outputs live under `.editor-local/`, or the folder
+chosen with `--data`. Back up the entire data folder. Startup migrations preserve
+existing projects and records. Run only one app process for a data directory and
+keep it running for scheduled work. This is a loopback pilot; deploying the
+multi-client API requires the host's authenticated access and private storage.
+
+Run the active editor tests with its dependencies and FFmpeg available. Retired
+Streamlit UI fixtures are excluded from the local app's acceptance checks:
+
+```powershell
+python -c "import pathlib,unittest; l=unittest.TestLoader(); s=unittest.TestSuite(l.discover('editor/tests',pattern=p.name) for p in pathlib.Path('editor/tests').glob('test_*.py') if p.name != 'test_ui.py'); r=unittest.TextTestRunner(verbosity=2).run(s); raise SystemExit(not r.wasSuccessful())"
+```
+
+Some media/optional voice checks skip when their tools are unavailable. Real
+provider and social-account acceptance checks require configured credentials;
+a successful Mock receipt is not a confirmed real social post.
