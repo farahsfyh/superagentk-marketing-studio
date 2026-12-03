@@ -20,7 +20,10 @@ cards illustrates a look, rather than supplying a client's business facts.
 2. Choose Interview reel mode, then the Interview reel template.
 3. In Interview, add the questions in the desired final order.
 4. Add each selected answer: source clip, speech start/end in seconds, confirmed
-   role, verbatim transcript and optional confirmed name/company.
+   role and optional confirmed name/company. Choose Malay, English or Chinese
+   (Mandarin), then Transcribe speech, or enter the transcript manually. Review
+   the result before applying it. Correct the generated caption rows directly;
+   text and timing changes update the transcript and captions together.
 5. Enter caption rows as `start | end | 1–4 spoken words | optional keyword`.
    Times are relative to the selected speech start. Listen to the source to set
    each row; the editor does not guess timing from transcript length.
@@ -37,8 +40,9 @@ encodes segments separately, concatenates them, adds overlays and performs
 measured two-pass loudness normalization targeting -14 LUFS / -1 dBTP.
 HDR uploads use the existing SDR working-copy normalization.
 
-Automatic ASR, forced alignment, face tracking and re-transcription of the
-finished export are not connected. Caption text validation checks supplied words
+Local automatic speech recognition and estimated word timestamps are available
+through faster-whisper. Final-render re-transcription, dedicated forced alignment
+and face tracking are not connected. Caption text validation checks supplied words
 against the supplied transcript; it cannot verify the recording. Listen to the
 finished video and verify every cut and caption before publishing. The generated
 social caption quotes only selected transcript text, uses matching attribution,
@@ -47,7 +51,11 @@ answers plus cards; the duration selector is a maximum for interview edits.
 
 ## Host integration
 
-No new secret, API or dependency is required. This remains a loopback-only local
+No secret or paid API is required. Install the local speech dependency:
+`python -m pip install -r editor/transcription-requirements.txt`. The first run
+downloads the multilingual small model; later recognition uses the cached model
+on CPU. The host may set EDITOR_WHISPER_MODEL to a larger multilingual model or
+a provisioned local model directory. Do not use an English-only `.en` model. This remains a loopback-only local
 pilot. Brand kits and project data share its local single-user storage. For
 SuperAgentK, the host must scope kits, assets and projects to the signed-in
 workspace and replace local persistence with its storage adapter. Local named

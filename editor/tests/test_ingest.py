@@ -15,6 +15,19 @@ from editor.tests.test_timeline import draft
 
 @unittest.skipUnless(executable('ffmpeg') and executable('ffprobe'), 'Install FFmpeg and FFprobe.')
 class HDRIngestTests(unittest.TestCase):
+    def test_landscape_speech_upload_produces_even_sized_browser_proxy(self):
+        with tempfile.TemporaryDirectory() as root:
+            store=LocalStore(root);store.path('local').mkdir()
+            key='local/landscape.mp4'
+            subprocess.run([executable('ffmpeg'),'-v','error','-y','-f','lavfi','-i','color=s=640x360:r=30',
+                            '-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','1',
+                            '-c:v','libx264','-c:a','aac',str(store.path(key))],check=True)
+            metadata=prepare_video(store,key)
+            proxy=probe(store.path(metadata['proxy']))
+            self.assertEqual(proxy['video']['width']%2,0)
+            self.assertEqual(proxy['video']['height']%2,0)
+            self.assertTrue(proxy['audio'])
+
     def test_pq_and_hlg_normalize_to_sdr_without_changing_originals(self):
         for transfer in ('smpte2084', 'arib-std-b67'):
             with self.subTest(transfer=transfer), tempfile.TemporaryDirectory() as root:

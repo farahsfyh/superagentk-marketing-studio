@@ -158,3 +158,27 @@ name/role consistency, render processing and the pending ASR verification gates.
 AITraining2U is an optional styling sample; it supplies no default business facts.
 The six display names are Cinematic, Event recap, Photo dump beat, Launch promo,
 Story slideshow and Interview reel; recipe IDs remain compatible with old drafts.
+
+## Editable transcription
+
+Install `python -m pip install -r editor/transcription-requirements.txt` on the
+local server. In any project's Transcription tab, choose Malay, English or
+Chinese (Mandarin) and the source speech range. Transcription runs locally using
+faster-whisper's multilingual small model on CPU with word timestamps. The first
+model download needs internet; audio is not sent to a transcription service.
+The host can set `EDITOR_WHISPER_MODEL` to a provisioned multilingual model path.
+The downloaded model is cached outside the repository. CPU transcription takes
+longer for long recordings. Queue and model-loading/transcribing status stay visible.
+
+Use this transcript and captions explicitly applies a result; it never silently
+replaces manual edits. Edit any row's words or start/end times. You can add/delete
+rows, start manually, and Undo an application or correction. Enable Show these
+captions to include reviewed captions on regular template videos. Interview mode
+also offers transcription per answer; its timing is relative to speech start.
+Changing source/range requires a new transcription or a deliberate switch to
+manual input. Word/timing edits reset review and exports require review again.
+Chinese results select the installed Chinese font when available; hosts must
+provide a suitable CJK font (for example Noto Sans CJK on Linux). Recognition
+accuracy varies with speech, dialect, background noise and mixed languages;
+Chinese selection means Mandarin recognition, not translation or Cantonese support.
+No final-render speech-verification gate is claimed.

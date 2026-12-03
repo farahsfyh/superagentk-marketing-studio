@@ -42,6 +42,7 @@ def fonts():
         ('modern', 'Modern sans', ['C:/Windows/Fonts/segoeui.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf']),
         ('classic', 'Classic serif', ['C:/Windows/Fonts/times.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf']),
         ('display', 'Display bold', ['C:/Windows/Fonts/ariblk.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']),
+        ('cjk', 'Chinese sans', ['C:/Windows/Fonts/msyh.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc']),
     ]
     return {key: {'id': key, 'name': name, 'path': next((Path(p) for p in paths if Path(p).is_file()), None)}
             for key, name, paths in candidates if any(Path(p).is_file() for p in paths)}
@@ -158,4 +159,6 @@ def compile_timeline(draft, assets, for_export=True):
     if mode=='interview':
         from .interviews import build_interview
         return build_interview(timeline,draft,by_key,for_export)
+    from .transcription import source_captions
+    source_captions(timeline,draft,by_key,for_export)
     return timeline
