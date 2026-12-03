@@ -25,7 +25,7 @@ details. Confirm cut boundaries and font permission, then render. Jobs show
 queued, rendering, failed or ready for review. Successful previews play in the
 browser and download as one combined MP4 with opening and closing cards.
 The server processes one render at a time. An interrupted render becomes failed
-after restart; increment the version to retry. Saved versions are immutable.
+after restart; the browser selects the next version when you retry. Saved versions are immutable.
 Uploads are limited to 100 MB each. Back up the data folder yourself.
 
 The preview uses fit framing and manual captions. It does not yet automate
