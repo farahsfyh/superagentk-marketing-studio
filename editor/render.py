@@ -25,13 +25,23 @@ def run(arguments, cwd):
         raise PlanError("The media worker could not process this file. Check its format and cut times.") from error
 
 
-def probe(path):
+def probe(path, allow_hdr=False):
     result = run([os.environ.get("FFPROBE", "ffprobe"), "-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams",
                   "-show_format", "-of", "json", str(Path(path).resolve())], Path(path).parent)
     data = json.loads(result.stdout)
     video = next((stream for stream in data["streams"] if stream["codec_type"] == "video"), None)
     require(video is not None, "This source has no video stream.")
-    require(video.get("color_transfer") not in ("smpte2084", "arib-std-b67"),
+    if video.get('color_transfer') in (None, 'unknown', 'unspecified'):
+        # Some codecs/containers only expose HDR colour tags on decoded frames.
+        frame_result = run([os.environ.get('FFPROBE', 'ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe',
+                            '-select_streams', 'v:0', '-read_intervals', '%+#8', '-show_frames', '-show_entries',
+                            'frame=color_transfer,color_primaries,color_space', '-of', 'json', str(Path(path).resolve())], Path(path).parent)
+        frames = json.loads(frame_result.stdout).get('frames', [])
+        if frames:
+            for field in ('color_transfer', 'color_primaries', 'color_space'):
+                if frames[0].get(field):
+                    video[field] = frames[0][field]
+    require(allow_hdr or video.get("color_transfer") not in ("smpte2084", "arib-std-b67"),
             "HDR footage needs SDR normalization before this engine can render it.")
     return {"duration": float(data["format"]["duration"]), "video": video,
             "audio": any(stream["codec_type"] == "audio" for stream in data["streams"])}

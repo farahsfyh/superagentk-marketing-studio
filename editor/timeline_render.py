@@ -16,7 +16,7 @@ def render_timeline(timeline, store, root, quality='export'):
     require(clips, 'Add media before rendering.')
     normal = f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30,format=yuv420p'
     for index, clip in enumerate(clips):
-        source = store.path(clip['key'])
+        source = store.path(clip.get('render_key', clip['key']))
         if clip['kind'] == 'image':
             image_path = root / f'image-{index}.png'
             with Image.open(source) as image:
