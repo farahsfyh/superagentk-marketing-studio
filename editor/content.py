@@ -1,0 +1,159 @@
+"""Persistent one-click content workflow for the local editor."""
+import copy
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from .director import compile_story
+from .plan import PlanError, require, text
+from .template_recipes import fill_prompt, load_recipes
+
+FORMATS = ('9:16', '1:1', '16:9')
+ACTIVE = ('queued', 'writing', 'rendering')
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def migrate_content(state):
+    """Add the v1 content store without altering legacy projects or jobs."""
+    version = state.get('content_version', 0)
+    require(version in (0, 1), 'Unsupported local content version.')
+    if version == 0:
+        state.setdefault('content_items', {})
+        state.setdefault('settings', {}).setdefault('advanced_editor', False)
+        state['content_version'] = 1
+    for item in state['content_items'].values():
+        if item['progress'] in ACTIVE:
+            item.update(status='failed', progress='failed',
+                        error='The local server stopped. Regenerate to try again.')
+
+
+class Content:
+    def __init__(self, demo):
+        self.demo = demo
+
+    def library_selection(self, workspace_id, recipe):
+        photos = self.demo.state['brand_kits'][workspace_id]['profile'].get('photo_library', [])
+        available = {asset['key'] for asset in self.demo.state['assets']
+                     if asset['kind'] == 'image' and not asset.get('unavailable')}
+        preferred = set(recipe['photos']['preferred_tags'])
+        ranked = sorted((photo for photo in photos if photo['asset_key'] in available
+                         and self.demo.store.path(photo['asset_key']).is_file()),
+                        key=lambda photo: -len(preferred.intersection(photo.get('tags', ()))))
+        # Rank membership by tags, then retain library order (including before/after).
+        selected = {photo['asset_key'] for photo in ranked[:recipe['photos']['max']]}
+        return [photo['asset_key'] for photo in photos if photo['asset_key'] in selected]
+
+    def request(self, payload):
+        require(isinstance(payload, dict), 'Choose content to generate.')
+        demo = self.demo
+        with demo.lock:
+            items = demo.state['content_items']
+            parent = None
+            change = ''
+            if 'id' in payload:
+                require(isinstance(payload['id'], str) and payload['id'] in items, 'Unknown content.')
+                parent = items[payload['id']]
+                require(parent['progress'] not in ACTIVE, 'Wait for this video to finish.')
+                change = payload.get('change', '')
+                require(change == '' or (text(change, 500) and parent['creative_plan']),
+                        'Enter a one-line change for a completed story.')
+                source = parent
+            else:
+                source = payload
+                require(source.get('permission') is True, 'Confirm permission to use these photos.')
+            workspace = source.get('workspace_id')
+            require(isinstance(workspace, str), 'Choose a brand profile.')
+            brand = parent['brand_snapshot'] if parent else demo.brand_context(workspace)
+            recipe = next((recipe for recipe in load_recipes() if recipe['audience'] == 'starter'
+                           and recipe['id'] == source.get('template')), None)
+            require(recipe, 'Choose a template.')
+            formats = source.get('formats', ['9:16'])
+            require(isinstance(formats, list) and 1 <= len(formats) <= len(FORMATS)
+                    and all(ratio in FORMATS and ratio in recipe['formats'] for ratio in formats)
+                    and len(set(formats)) == len(formats), 'Choose supported video formats.')
+            keys = source.get('asset_keys', [])
+            if not parent and source.get('auto_select') is True:
+                keys = self.library_selection(workspace, recipe)
+            require(isinstance(keys, list) and all(isinstance(key, str) for key in keys)
+                    and len(set(keys)) == len(keys), 'Choose distinct photos.')
+            inputs = source.get('inputs', {})
+            fill_prompt(recipe, brand, inputs, [{}] * len(keys))
+            inputs = {field['id']: inputs.get(field['id'], '').strip() for field in recipe['inputs']}
+            require(all(not value or text(value, 500) for value in inputs.values()),
+                    'Keep each input to one line of 500 characters or fewer.')
+            assets = {asset['key']: asset for asset in demo.state['assets']}
+            for key in keys:
+                asset = assets.get(key, {})
+                require(asset.get('kind') == 'image' and not asset.get('unavailable')
+                        and demo.store.path(key).is_file(), 'Choose available uploaded photos.')
+            require(sum(item['progress'] in ACTIVE for item in items.values()) < 8,
+                    'Let some videos finish before generating more.')
+            item = {'id': uuid4().hex, 'workspace_id': workspace, 'template': recipe['id'],
+                    'inputs': inputs, 'asset_keys': list(keys), 'formats': list(formats),
+                    'creative_plan': None, 'render_job_ids': {}, 'captions': {},
+                    'status': 'draft', 'progress': 'queued', 'created_at': timestamp(),
+                    'brand_snapshot': copy.deepcopy(brand),
+                    'parent_id': parent['id'] if parent else None, 'change': change.strip()}
+            items[item['id']] = item
+            try:
+                demo.save()
+            except OSError:
+                del items[item['id']]
+                raise
+            previous = parent['creative_plan'] if parent else None
+            demo.pool.submit(self.run, item, recipe, copy.deepcopy(brand), list(assets.values()), previous)
+            return copy.deepcopy(item)
+
+    def run(self, item, recipe, brand, assets, previous):
+        demo = self.demo
+        try:
+            with demo.lock:
+                item['progress'] = 'writing'
+                demo.save()
+            first, *remaining = item['formats']
+            primary = demo.director.generate_plan(
+                item['workspace_id'], recipe['id'], item['inputs'], item['asset_keys'], first,
+                previous=previous, change=item['change'], brand_snapshot=brand)
+            plan = primary.pop('creative_plan')
+            generation = primary.pop('generation')
+            timelines = [primary]
+            timelines.extend(compile_story(plan, recipe, assets, brand, ratio) for ratio in remaining)
+            jobs = [{'id': uuid4().hex, 'status': 'queued', 'timeline': timeline,
+                     'name': timeline['name'], 'version': 1, 'content_id': item['id']}
+                    for timeline in timelines]
+            with demo.lock:
+                item.update(creative_plan=plan, generation=generation, progress='rendering',
+                            render_job_ids=dict(zip(item['formats'], [job['id'] for job in jobs])))
+                demo.state['jobs'].extend(jobs)
+                demo.save()
+            for job in jobs:
+                demo.run(job)
+            require(all(job['status'] == 'ready_for_review' for job in jobs),
+                    'One or more video formats failed to render.')
+            with demo.lock:
+                item['progress'] = 'ready'
+                demo.save()
+        except Exception as error:
+            message = str(error) if isinstance(error, PlanError) else (
+                'The story or video could not be completed. Regenerate to try again.')
+            with demo.lock:
+                item.update(status='failed', progress='failed', error=message)
+                demo.save()
+
+    def approve(self, payload):
+        require(isinstance(payload, dict) and isinstance(payload.get('id'), str), 'Choose content.')
+        with self.demo.lock:
+            item = self.demo.state['content_items'].get(payload['id'])
+            require(item and item['progress'] == 'ready' and item['status'] in ('draft', 'approved'),
+                    'Wait for all video formats to finish before approving.')
+            if item['status'] == 'draft':
+                item.update(status='approved', approved_at=timestamp())
+                try:
+                    self.demo.save()
+                except OSError:
+                    item['status'] = 'draft'
+                    del item['approved_at']
+                    raise
+            return copy.deepcopy(item)

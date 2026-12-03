@@ -1,4 +1,4 @@
-# Template-first local Video Editor
+# Local Content Autopilot
 
 Run from the repository root:
 
@@ -12,7 +12,34 @@ http://127.0.0.1:8765. No Streamlit, Google OAuth credentials, password or paid
 video API is required. Keep the server on loopback; it is a single-user local
 pilot, not an authenticated public service.
 
-## Phase 1 flow
+## Create content
+
+1. Open **Create content** and pick a template. An installed sample plays muted
+   on hover or keyboard focus.
+2. Pick a brand profile or create one on first use. Fill in the template
+   fields, then upload photos or pick them from the profile's photo library.
+   **Let AI choose** ranks library photos by the template's preferred tags.
+3. Choose vertical, square, or landscape video and select **Generate**. The
+   local background worker writes one story and renders each requested size.
+   **Recent content** shows its progress and lets you reopen it.
+
+Choose **Approve** to record a local approval once every size has rendered.
+**Regenerate** and **Change it** create separate drafts and preserve approved
+videos. Mock supports shorter cuts, explicit language changes, and leading
+with an existing price. Full-size renders can take several minutes, depending
+on the template, chosen formats, and the machine. Social captions, scheduling,
+and publishing are upcoming.
+
+There are no new dependencies for this workflow. Restart the local server
+when existing jobs have finished, using the same port and data directory.
+On startup the v1 content migration adds an empty content store and an
+Advanced edit setting. It preserves existing projects and template previews.
+
+## Advanced edit
+
+Enable **Show Advanced edit** in **Settings** to open the manual editor from
+Home. The existing drafts, interview tools and transcription remain available
+there.
 
 1. Start a video or choose an inspiration card on Home.
 2. Add JPG/PNG/WebP photos and MP4/MOV clips. Files receive local thumbnails;

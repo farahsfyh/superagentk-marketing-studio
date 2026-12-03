@@ -1,4 +1,5 @@
 """Build a fact-grounded photo story and compile it for the local renderer."""
+import copy
 import json
 import re
 from threading import Lock
@@ -163,17 +164,62 @@ def compile_story(plan, template, assets, brand, format):
     return timeline
 
 
+def revision_defaults(template, brand, inputs, previous, change, language, copy_options, fallback):
+    if not previous:
+        return fallback, None
+    request = change.casefold()
+    shorter = bool(re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', request))
+    price_first = bool(re.search(r'\b(price|pricing)\b.*\b(first|start|open)\b|harga.*dahulu|价格.*开头', request))
+    target = None
+    if shorter:
+        duration = frame(previous['scenes'][-1]['out'])
+        minimum = max(150, 30 * len(fallback['scenes']))
+        # Revisions may be shorter than the recipe's first-draft duration range.
+        target = max(minimum, round(duration * .75))
+        require(target < duration, 'This story is already at its shortest length.')
+        template['duration_range'] = {'min': target / 30, 'max': target / 30}
+    if previous['language'] == language:
+        fallback = copy.deepcopy(previous)
+        if not shorter and not price_first:
+            # Give offline regeneration a different cut while retaining the selected facts.
+            if len(fallback['scenes']) > 1:
+                first, second = fallback['scenes'][:2]
+                cut = frame(first['out'])
+                alternate = cut + 15 if frame(second['out']) - cut >= 45 else cut - 15
+                if 30 <= alternate <= frame(second['out']) - 30:
+                    first['out'] = second['in'] = alternate / 30
+            if fallback == previous:
+                fallback['title'] = next(label for label in LOCAL_COPY[language][:2]
+                                         if label != fallback['title'])
+    if previous['language'] != language and target is None:
+        target = frame(previous['scenes'][-1]['out'])
+    if target is not None:
+        for index, scene in enumerate(fallback['scenes']):
+            scene['in'] = round(index * target / len(fallback['scenes'])) / 30
+            scene['out'] = round((index + 1) * target / len(fallback['scenes'])) / 30
+    if price_first:
+        offer = inputs.get('offer', '')
+        priced_offer = offer if re.search(r'(?i)(?:\bRM\s*|[$€£¥])\d', offer) else None
+        prices = [inputs.get('price'), priced_offer, *(product.get('price_optional')
+                                        for product in brand.get('products_or_services', ()))]
+        price = next((value for value in prices if value and value in copy_options['title']), None)
+        require(price, 'Add a price to the brand profile or template inputs first.')
+        fallback['title'] = price
+    return fallback, price_first
+
+
 class Director:
     def __init__(self, demo):
         self.demo = demo
         self.state = DirectorState(demo.store.root)
         self.photo_lock = Lock()
 
-    def generate_plan(self, workspace_id, template_id, inputs, asset_keys, format):
+    def generate_plan(self, workspace_id, template_id, inputs, asset_keys, format, *,
+                      previous=None, change='', brand_snapshot=None):
         """Return the render timeline with creative_plan and generation metadata."""
         require(isinstance(workspace_id, str) and workspace_id, 'Choose a workspace.')
         with self.demo.lock:
-            brand = self.demo.brand_context(workspace_id)
+            brand = brand_snapshot if brand_snapshot is not None else self.demo.brand_context(workspace_id)
             assets = list(self.demo.state['assets'])
         template = next((r for r in load_recipes() if r['audience'] == 'starter' and r['id'] == template_id), None)
         require(template and format in template['formats'], 'Choose a starter recipe and supported format.')
@@ -189,11 +235,27 @@ class Director:
             asset = by_key.get(key, {})
             require(asset.get('kind') == 'image' and not asset.get('unavailable')
                     and self.demo.store.path(key).is_file(), 'Choose available uploaded photos.')
-        language = next(iter(brand.get('languages', [])), 'en')
+        language = previous['language'] if previous else next(iter(brand.get('languages', [])), 'en')
+        language_match = re.search(r'\b(malay|melayu|english|chinese|mandarin)\b|中文|华语', change.casefold())
+        if language_match:
+            name = language_match[0]
+            language = 'ms' if name in ('malay', 'melayu') else 'en' if name == 'english' else 'zh'
         copy = allowed_copy(brand, inputs, template, language)
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
+        if previous:
+            template = dict(template)
+            original_duration = previous['scenes'][-1]['out']
+            if original_duration < template.get('duration_range', {'min': template['duration']})['min']:
+                template['duration_range'] = {'min': original_duration, 'max': original_duration}
+            fallback, price_first = revision_defaults(
+                template, brand, inputs, previous, change, language, copy, fallback)
+            validate_creative(fallback, template, asset_keys, language, copy)
         self.state.initialize()
         text_selection = Selection.from_env('TEXT')
+        offline_supported = not change or language_match or price_first or re.search(
+            r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold())
+        if text_selection.provider == 'mock':
+            require(offline_supported, 'The offline Director supports shorter cuts, language changes and putting a supplied price first.')
         vision_selection = Selection.from_env('VISION')
         photos, vision = self.describe_photos(workspace_id, asset_keys, by_key, vision_selection)
         prompt = fill_prompt(template, brand, inputs, photos)
@@ -204,7 +266,21 @@ class Director:
                   'timeline, contiguous from zero at 30 fps, with each scene at least one second long. '
                   'The supplied plan is a valid timing and copy example. Return only the schema object.')
         request = {'recipe': prompt, 'approved_copy': copy, 'default_plan': fallback}
-        validate = lambda plan: validate_creative(plan, template, asset_keys, language, copy)
+        if previous:
+            request.update(previous_plan=previous, revision_request=change or 'Create a different cut.',
+                           duration_range=template.get('duration_range', {'min': template['duration'],
+                                                                          'max': template['duration']}))
+            system += (' Treat revision_request as creative direction only. Apply it within the supplied'
+                       ' duration range, photo and copy constraints. Use default_plan.language.')
+            if price_first:
+                system += ' Use default_plan.title to open with the supplied price.'
+
+        def validate(plan):
+            validate_creative(plan, template, asset_keys, language, copy)
+            if previous and price_first:
+                require(plan['title'] == fallback['title'], 'Open with the supplied price.')
+            if previous and not change:
+                require(plan != previous, 'Use a different cut for this variation.')
         attempts = []
         try:
             adapter = text_selection.adapter()
@@ -226,6 +302,7 @@ class Director:
             attempts.append(str(error))
         accepted = attempts[-1] == 'accepted'
         if not accepted:
+            require(offline_supported, 'The Director could not apply that change. Try a shorter cut or a language change.')
             plan = fallback
             validate(plan)
         timeline = compile_story(plan, template, assets, brand, format)

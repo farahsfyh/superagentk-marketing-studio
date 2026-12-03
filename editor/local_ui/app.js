@@ -736,36 +736,17 @@ function templatePreviewScreen() {
   app.append(shell);
   syncPreview();
 }
-function home() {
-  if (starterTemplates.length) {
-    app.append(heading("Content templates", "Browse starter recipes for your photos."));
-    app.append(starterGallery());
-  }
+function advancedHome() {
+  app.append(heading("Advanced edit", "Open a saved project or start a manual edit."));
 
   const advanced = el("details", undefined, "advanced-editor");
-  advanced.open = !starterTemplates.length;
-  advanced.append(el("summary", "Advanced editor"));
+  advanced.open = true;
+  advanced.append(el("summary", "Manual editor layouts"));
   const layouts = el("div", undefined, "template-grid");
   catalog.templates.forEach((t, i) => layouts.append(templateCard(t, i, newVideo)));
   append(advanced, button("New video", () => newVideo(), "primary"), layouts);
   app.append(advanced);
   recentProjects();
-}
-
-function starterGallery() {
-  const grid = el("div", undefined, "template-grid");
-  for (const template of starterTemplates) {
-    const card = el("article", undefined, "card");
-    const body = el("div", undefined, "card-body");
-    append(body, el("h3", template.name), el("p", template.description));
-    const duration = template.duration_range;
-    body.append(el("span", duration ? `${duration.min}–${duration.max}s` : `${template.duration}s`, "pill"));
-    if (template.preview) card.append(renderedTemplatePreview(template));
-    else body.append(el("p", "Preview coming soon"));
-    card.append(body);
-    grid.append(card);
-  }
-  return grid;
 }
 
 function recentProjects() {
@@ -2000,7 +1981,7 @@ function renderJobs() {
   }
 }
 function render() {
-  $("save").hidden = screen === "brand-profile" || screen === "home";
+  $("save").hidden = !["upload", "mode", "templates", "editor", "export", "template-preview"].includes(screen);
   renderToken++;
   app.replaceChildren();
   if (screen === "brand-profile") {
@@ -2012,9 +1993,12 @@ function render() {
     return;
   }
   if (screen === "home") {
-    home();
+    if (state.settings) contentHome();
+    else advancedHome();
     return;
   }
+  if (screen === "advanced-home") return advancedHome();
+  if (screen.startsWith("content-") || screen === "settings") return renderContentScreen();
   app.append(steps());
   if (screen === "upload") uploadScreen();
   else if (screen === "mode") modeScreen();
@@ -2119,7 +2103,13 @@ async function upload(files, role) {
   );
 }
 async function poll() {
-  state = await api("/api/state");
+  const current = await api("/api/state");
+  if (contentBusy) return;
+  state = current;
+  if (state.settings) {
+    refreshRecentContent();
+    refreshContentResult();
+  }
   document.querySelectorAll(".transcription-progress").forEach(box=>box.refreshTranscription?.());
   renderJobs();
 }
@@ -2138,10 +2128,12 @@ $("home").onclick = (e) => {
   if (uploadBusy) return toast("Wait for this upload batch to finish.");
   if (audition) endTemplatePreview();
   if (profileOnboarding) rememberProfileOnboarding();
+  if (state?.settings) returnToCreation = false;
   save(false);
   go("home");
 };
 $("save").onclick = () => save();
+$("content-settings").onclick = () => go("settings");
 $("brand-profiles").onclick = () => {
   if (!state || screen === "brand-profile") return;
   if (audition) endTemplatePreview();
@@ -2152,12 +2144,12 @@ $("brand-profiles").onclick = () => {
 let profileWorkspaceId = null;
 let profileOnboarding = false;
 
-function loadBrandProfileScreen() {
+function loadScreenScript(src) {
   return new Promise((resolve, reject) => {
     const script = el("script");
-    script.src = "/brand-profile.js";
+    script.src = src;
     script.onload = resolve;
-    script.onerror = () => reject(Error("Could not load the brand profile screen."));
+    script.onerror = () => reject(Error("Could not load " + src));
     document.head.append(script);
   });
 }
@@ -2174,11 +2166,13 @@ function loadBrandProfileScreen() {
     state = current;
     state.projects ||= {};
     if (!publicCatalog.modes) {
-      await loadBrandProfileScreen();
+      await Promise.all([
+        loadScreenScript("/brand-profile.js"),
+        ...(state.settings ? [loadScreenScript("/content.js")] : []),
+      ]);
       $("brand-profiles").hidden = false;
-      profileOnboarding = !Object.keys(state.brand_kits || {}).length && !localStorage.getItem("brand-profile-onboarding-seen");
+      $("content-settings").hidden = !state.settings;
     }
-    if (profileOnboarding) screen = "brand-profile";
     render();
     requestAnimationFrame(animate);
     setInterval(() => poll().catch(() => {}), 2500);

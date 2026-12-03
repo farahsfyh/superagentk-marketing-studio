@@ -9,7 +9,7 @@ python -m unittest discover -s editor/tests
 
 On Windows, set `EDITOR_TEST_FONT` to an installed TTF such as `C:/Windows/Fonts/arial.ttf` for the legacy media integration tests.
 
-The default address is `http://127.0.0.1:8765`. Pass `--ffmpeg` and `--ffprobe` if the executables are off PATH. Use `--port` and `--data` to start an isolated instance alongside an active session. The loopback server serves `editor/local_ui/index.html`, `app.js`, `brand-profile.js` and `style.css` directly.
+The default address is `http://127.0.0.1:8765`. Pass `--ffmpeg` and `--ffprobe` if the executables are off PATH. Use `--port` and `--data` to start an isolated instance alongside an active session. The loopback server serves `editor/local_ui/index.html`, `app.js`, `brand-profile.js` `content.js` and `style.css` directly.
 
 ## Local API
 
@@ -27,6 +27,9 @@ Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-
 | POST `/api/timeline` | `compile_timeline(draft, assets, for_export=False)` returns a browser preview timeline. |
 | POST `/api/exports` | `Demo.export({draft, consent})` saves the draft, compiles the export timeline and returns a job. |
 | POST `/api/previews` | `Demo.submit(plan)` validates a legacy segment plan and returns one preview job per selected format. |
+| POST `/api/content` | Queue generation with `workspace_id`, `template`, `inputs`, `asset_keys`, optional `auto_select`, `formats` and `permission: true`. Send `{id}` for a variation, or `{id, change}` for a revision. Returns the new ContentItem. |
+| POST `/api/content/approve` | `{id}` records local approval after all formats render. |
+| POST `/api/settings` | `{advanced_editor: boolean}` sets visibility of the manual editor link. |
 | POST `/api/transcriptions` | `Demo.start_transcription({key, language, in?, out?})` queues local speech recognition for the selected source range. |
 
 `GET /media/<key>` serves registered uploads and their listed browser derivatives, job output files and installed template previews. It supports single byte-range requests. `GET /fonts/<id>` serves an available system font selected by the catalog's ID.
@@ -104,3 +107,26 @@ The same cap and role estimates apply to all workspaces on the local server. Set
 On first use the Director creates `<data>/director.sqlite3` and migrates it from version 0 to version 1. The database holds photo descriptions by asset key and a usage ledger with workspace, provider, model, purpose, UTC time, status, tokens when available and estimated cost in millionths of one USD. The existing `state.json` requires no conversion. Keep the database private alongside the editor data. Successful Mock descriptions are cached too. Changing vision providers applies to photos that have yet to be described. A remote vision adapter sends resized JPEG photo data to the selected provider. A remote text adapter sends the filled recipe, relevant approved copy and photo descriptions.
 
 The adapters follow the official structured-output contracts for [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) and [Gemini generateContent](https://ai.google.dev/api/generate-content).
+
+## ContentItem workflow
+
+`migrate_content` sets `content_version: 1` on legacy state, adds
+`content_items` keyed by ID, and defaults `settings.advanced_editor` to false.
+Startup marks interrupted content attempts and render jobs as failed.
+
+Each item carries `id`, `workspace_id`, `template`, `inputs`, `asset_keys`,
+`formats`, `creative_plan`, `render_job_ids` keyed by ratio, `captions`,
+`status`, and `created_at`. Additional fields track `parent_id`, requested
+`change`, a snapshot of supplied brand facts, generation metadata and
+`progress` (queued, writing, rendering, ready, or failed). Creation starts as
+a draft. Approval records `approved_at` and changes status to approved.
+Scheduled and posted are reserved for the queue stages. Captions starts as
+an empty object.
+
+The local executor calls the Director once per attempt and compiles its
+validated plan for the remaining requested ratios. It renders the same plan
+through the existing full-resolution timeline worker and saves independent
+job IDs. A failed format marks the attempt failed and blocks approval.
+Regeneration and revision create a child item with its own exports. A shorter
+revision may go below the recipe's first-draft duration range while retaining
+each photo, at least one second per scene and at least five seconds overall.
