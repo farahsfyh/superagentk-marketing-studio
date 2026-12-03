@@ -1,5 +1,3 @@
-let profileWorkspaceId = null;
-let profileOnboarding = false;
 const profileLanguages = [["ms", "Malay"], ["en", "English"], ["zh", "Chinese"]];
 const profileTags = ["product", "team", "event", "location", "customer"];
 

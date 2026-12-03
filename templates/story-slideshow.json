@@ -1,17 +1,25 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "story-slideshow",
   "name": "Story slideshow",
   "description": "A little space for every memory.",
-  "media": ["image"],
-  "modes": ["mix", "song"],
+  "media": [
+    "image"
+  ],
+  "modes": [
+    "mix",
+    "song"
+  ],
   "duration": 30,
   "pace": "relaxed",
   "transition": {
     "type": "fade",
     "seconds": 0.6
   },
-  "effects": ["zoom", "warm"],
+  "effects": [
+    "zoom",
+    "warm"
+  ],
   "text_style": "editorial",
   "music_mood": "gentle",
   "media_slots": {
@@ -25,5 +33,21 @@
     "font_weight": 400,
     "font_scale": 1,
     "text_shadow": true
-  }
+  },
+  "audience": "advanced",
+  "output": "video",
+  "formats": [
+    "9:16",
+    "1:1",
+    "4:5",
+    "16:9"
+  ],
+  "photos": {
+    "min": 1,
+    "max": 40,
+    "preferred_tags": []
+  },
+  "inputs": [],
+  "voiceover": false,
+  "music": true
 }

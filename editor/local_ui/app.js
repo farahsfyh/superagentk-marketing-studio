@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const app = $("app");
 let catalog,
+  starterTemplates,
   state,
   project,
   screen = "home",
@@ -490,6 +491,38 @@ function templateFeatures(t) {
   );
   return [transition, ...effects];
 }
+function renderedTemplatePreview(t) {
+  const visual = el("div", undefined, "card-preview rendered-preview");
+  const video = el("video");
+  video.src = t.preview.video;
+  video.poster = t.preview.poster;
+  video.controls = true;
+  video.muted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.preload = "metadata";
+  video.setAttribute("aria-label", t.name + " rendered template preview");
+  const visibility = new IntersectionObserver(
+    (entries) => {
+      if (!video.isConnected) {
+        video.pause();
+        visibility.disconnect();
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.isIntersecting) video.play().catch(() => {});
+        else video.pause();
+      }
+    },
+    { threshold: 0.25 },
+  );
+  visibility.observe(video);
+  visual.append(
+    video,
+    el("span", "Rendered example · muted", "rendered-caption"),
+  );
+  return visual;
+}
 function templateCard(t, index, choose, mini = false) {
   const card = el(
     "article",
@@ -498,35 +531,7 @@ function templateCard(t, index, choose, mini = false) {
   );
   let visual;
   if (t.preview) {
-    visual = el("div", undefined, "card-preview rendered-preview");
-    const video = el("video");
-    video.src = t.preview.video;
-    video.poster = t.preview.poster;
-    video.controls = true;
-    video.muted = true;
-    video.loop = true;
-    video.playsInline = true;
-    video.preload = "metadata";
-    video.setAttribute("aria-label", t.name + " rendered template preview");
-    const visibility = new IntersectionObserver(
-      (entries) => {
-        if (!video.isConnected) {
-          video.pause();
-          visibility.disconnect();
-          return;
-        }
-        for (const entry of entries) {
-          if (entry.isIntersecting) video.play().catch(() => {});
-          else video.pause();
-        }
-      },
-      { threshold: 0.25 },
-    );
-    visibility.observe(video);
-    visual.append(
-      video,
-      el("span", "Rendered example · muted", "rendered-caption"),
-    );
+    visual = renderedTemplatePreview(t);
   } else {
     visual = button(
       "",
@@ -732,32 +737,38 @@ function templatePreviewScreen() {
   syncPreview();
 }
 function home() {
-  const hero = el("div", undefined, "hero");
-  const words = el("div");
-  append(
-    words,
-    el("div", "YOUR FOOTAGE. YOUR STORY.", "eyebrow"),
-    el("h1", "A good video starts with you."),
-    el(
-      "p",
-      "Bring your photos and clips. Choose a look. Make something worth sharing.",
-    ),
-    button("＋ New video", () => newVideo(), "primary"),
-  );
-  hero.append(words);
-  app.append(hero);
-  const head = el("div", undefined, "section-head");
-  append(
-    head,
-    el("h2", "Start with a little inspiration"),
-    el("small", "Example footage · Apply your own client brand"),
-  );
-  app.append(head);
+  if (starterTemplates.length) {
+    app.append(heading("Content templates", "Browse starter recipes for your photos."));
+    app.append(starterGallery());
+  }
+
+  const advanced = el("details", undefined, "advanced-editor");
+  advanced.open = !starterTemplates.length;
+  advanced.append(el("summary", "Advanced editor"));
+  const layouts = el("div", undefined, "template-grid");
+  catalog.templates.forEach((t, i) => layouts.append(templateCard(t, i, newVideo)));
+  append(advanced, button("New video", () => newVideo(), "primary"), layouts);
+  app.append(advanced);
+  recentProjects();
+}
+
+function starterGallery() {
   const grid = el("div", undefined, "template-grid");
-  catalog.templates.forEach((t, i) =>
-    grid.append(templateCard(t, i, newVideo)),
-  );
-  app.append(grid);
+  for (const template of starterTemplates) {
+    const card = el("article", undefined, "card");
+    const body = el("div", undefined, "card-body");
+    append(body, el("h3", template.name), el("p", template.description));
+    const duration = template.duration_range;
+    body.append(el("span", duration ? `${duration.min}–${duration.max}s` : `${template.duration}s`, "pill"));
+    if (template.preview) card.append(renderedTemplatePreview(template));
+    else body.append(el("p", "Preview coming soon"));
+    card.append(body);
+    grid.append(card);
+  }
+  return grid;
+}
+
+function recentProjects() {
   app.append(el("h2", "Recent projects", "section-head"));
   const recents = Object.values(state.projects || {}).reverse();
   const recent = el("div", undefined, "recent-grid");
@@ -1989,7 +2000,7 @@ function renderJobs() {
   }
 }
 function render() {
-  $("save").hidden = screen === "brand-profile";
+  $("save").hidden = screen === "brand-profile" || screen === "home";
   renderToken++;
   app.replaceChildren();
   if (screen === "brand-profile") {
@@ -2138,14 +2149,35 @@ $("brand-profiles").onclick = () => {
   profileWorkspaceId ||= Object.keys(state.brand_kits || {})[0] || null;
   go("brand-profile");
 };
+let profileWorkspaceId = null;
+let profileOnboarding = false;
+
+function loadBrandProfileScreen() {
+  return new Promise((resolve, reject) => {
+    const script = el("script");
+    script.src = "/brand-profile.js";
+    script.onload = resolve;
+    script.onerror = () => reject(Error("Could not load the brand profile screen."));
+    document.head.append(script);
+  });
+}
+
 (async () => {
   try {
-    [catalog, state] = await Promise.all([
+    const [publicCatalog, current] = await Promise.all([
       api("/api/catalog"),
       api("/api/state"),
     ]);
+    // A local process started before the update still serves the old catalog shape.
+    starterTemplates = publicCatalog.modes ? [] : publicCatalog.templates;
+    catalog = publicCatalog.modes ? publicCatalog : await api("/api/catalog/advanced");
+    state = current;
     state.projects ||= {};
-    profileOnboarding = !Object.keys(state.brand_kits || {}).length && !localStorage.getItem("brand-profile-onboarding-seen");
+    if (!publicCatalog.modes) {
+      await loadBrandProfileScreen();
+      $("brand-profiles").hidden = false;
+      profileOnboarding = !Object.keys(state.brand_kits || {}).length && !localStorage.getItem("brand-profile-onboarding-seen");
+    }
     if (profileOnboarding) screen = "brand-profile";
     render();
     requestAnimationFrame(animate);

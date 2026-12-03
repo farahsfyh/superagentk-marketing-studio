@@ -1,14 +1,12 @@
 """Phase-one template recipes and the shared browser/worker timeline contract."""
 import copy
-import json
 import math
 import re
 import uuid
 from pathlib import Path
 
 from .plan import require, object_key, FORMATS
-
-TEMPLATE_DIR = Path(__file__).resolve().parent.parent / 'templates'
+from .template_recipes import load_recipes
 PALETTES = [
     {'id': 'midnight', 'name': 'Midnight', 'background': '#10263d', 'text': '#ffffff', 'accent': '#73e0c1'},
     {'id': 'paper', 'name': 'Paper', 'background': '#f6f1e8', 'text': '#172b35', 'accent': '#d85839'},
@@ -30,7 +28,8 @@ MODES = [
 
 
 def recipes():
-    return [json.loads(path.read_text(encoding='utf-8')) for path in sorted(TEMPLATE_DIR.glob('*.json'))]
+    """Return the recipes supported by the existing Advanced editor."""
+    return [recipe for recipe in load_recipes() if recipe['audience'] == 'advanced']
 
 
 def fonts():

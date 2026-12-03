@@ -16,7 +16,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 
 from .module import render_preview
-from .timeline import compile_timeline, recipes, fonts, MODES, PALETTES
+from .timeline import compile_timeline, fonts, MODES, PALETTES
+from .template_recipes import load_recipes, public_recipe
 from .timeline_render import render_timeline
 from .render import probe, ffmpeg, checksum
 from .ingest import prepare_video
@@ -26,6 +27,8 @@ from .brand_profiles import (EXAMPLE, apply_profile_to_kit, filled, migrate_bran
 from .transcription import LANGUAGES, transcribe_audio
 from PIL import Image, ImageOps, ImageFont
 from .plan import object_key, require, validate
+
+STARTER_PREVIEW_FALLBACKS = {'event-recap': 'class-recap'}
 
 
 class LocalStore:
@@ -98,27 +101,44 @@ class Demo:
         """Register private rendered examples; never add user media to the repo."""
         source = Path(source).resolve()
         installed = {}
-        for recipe in recipes():
+        for recipe in load_recipes():
             name = recipe['id']
             movie, poster = source / (name + '.mp4'), source / (name + '.jpg')
-            require(movie.is_file() and poster.is_file(), f'Missing rendered preview for {name}.')
+            if not movie.is_file() and not poster.is_file():
+                continue
+            require(movie.is_file() and poster.is_file(), f'Missing rendered preview file for {name}.')
+            installed[name] = movie, poster
+        require(installed, 'No recognised template preview pairs found.')
+        for movie, _ in installed.values():
             info = probe(movie)
             require(0 < info['duration'] <= 95, 'Invalid template preview length.')
-            keys = {'video_key': f'local/template-previews/{name}.mp4', 'thumbnail_key': f'local/template-previews/{name}.jpg'}
-            self.store.upload(keys['video_key'], movie, 'video/mp4')
-            self.store.upload(keys['thumbnail_key'], poster, 'image/jpeg')
-            installed[name] = keys
         with self.lock:
-            self.state['template_previews'] = installed
+            previews = self.state.setdefault('template_previews', {})
+            for name, (movie, poster) in installed.items():
+                keys = {'video_key': f'local/template-previews/{name}.mp4',
+                        'thumbnail_key': f'local/template-previews/{name}.jpg'}
+                self.store.upload(keys['video_key'], movie, 'video/mp4')
+                self.store.upload(keys['thumbnail_key'], poster, 'image/jpeg')
+                previews[name] = keys
             self.save()
 
-    def template_catalog(self):
+    def template_catalog(self, advanced=False):
         with self.lock:
-            templates = recipes()
+            audience = 'advanced' if advanced else 'starter'
+            templates = [public_recipe(recipe) for recipe in load_recipes() if recipe['audience'] == audience]
+            previews = self.state.get('template_previews', {})
             for recipe in templates:
-                entry = self.state.get('template_previews', {}).get(recipe['id'])
-                if entry and all(self.store.path(key).is_file() for key in entry.values()):
-                    recipe['preview'] = {'video': '/media/' + entry['video_key'], 'poster': '/media/' + entry['thumbnail_key']}
+                if not advanced:
+                    recipe.pop('modes')
+                ids = [recipe['id']]
+                if recipe['id'] in STARTER_PREVIEW_FALLBACKS:
+                    ids.append(STARTER_PREVIEW_FALLBACKS[recipe['id']])
+                for template_id in ids:
+                    entry = previews.get(template_id, {})
+                    keys = [entry.get(field) for field in ('video_key', 'thumbnail_key')]
+                    if all(key and self.store.path(key).is_file() for key in keys):
+                        recipe['preview'] = {'video': '/media/' + keys[0], 'poster': '/media/' + keys[1]}
+                        break
             return templates
 
     def submit(self, plan):
@@ -320,7 +340,9 @@ def handler(demo):
             try:
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Open this demo using its 127.0.0.1 address.')
                 if route == '/api/catalog':
-                    return self.reply(200, {'templates': demo.template_catalog(), 'modes': MODES, 'palettes': PALETTES,
+                    return self.reply(200, {'templates': demo.template_catalog()})
+                if route == '/api/catalog/advanced':
+                    return self.reply(200, {'templates': demo.template_catalog(advanced=True), 'modes': MODES, 'palettes': PALETTES,
                                             'fonts': [{'id': f['id'], 'name': f['name']} for f in fonts().values()],
                                             'transcription_languages': LANGUAGES})
                 if route.startswith('/fonts/'):
@@ -460,7 +482,7 @@ def main():
     parser.add_argument('--data', type=Path, default=Path('.editor-local'))
     parser.add_argument('--ffmpeg')
     parser.add_argument('--ffprobe')
-    parser.add_argument('--template-previews', type=Path, help='Install six locally rendered template examples at startup.')
+    parser.add_argument('--template-previews', type=Path, help='Install local template MP4/JPG preview pairs at startup.')
     args = parser.parse_args()
     for name in ('ffmpeg', 'ffprobe'):
         if getattr(args, name):

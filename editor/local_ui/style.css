@@ -160,6 +160,18 @@ small {
   align-items: center;
   margin: 24px 0 18px;
 }
+.advanced-editor {
+  margin: 24px 0 18px;
+}
+.advanced-editor > summary {
+  cursor: pointer;
+}
+.advanced-editor[open] > summary {
+  margin-bottom: 12px;
+}
+.advanced-editor > .template-grid {
+  margin-top: 16px;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "class-recap",
   "name": "Event recap",
   "description": "Bring events, team moments and customer stories together.",
@@ -32,5 +32,21 @@
     "font_weight": 700,
     "font_scale": 1,
     "text_shadow": true
-  }
+  },
+  "audience": "advanced",
+  "output": "video",
+  "formats": [
+    "9:16",
+    "1:1",
+    "4:5",
+    "16:9"
+  ],
+  "photos": {
+    "min": 1,
+    "max": 40,
+    "preferred_tags": []
+  },
+  "inputs": [],
+  "voiceover": false,
+  "music": true
 }

@@ -115,19 +115,19 @@ masters. Keep the branch unmerged while main is connected to Streamlit.
 
 ## Rendered examples inside template cards
 
-An operator can install six MP4/JPG pairs rendered from approved local media:
+An operator can install MP4/JPG pairs rendered from approved local media:
 
 ```powershell
 python -m editor.local --template-previews C:/path/to/rendered-examples
 ```
 
 Use each recipe ID as the basename (for example `class-recap.mp4` and
-`class-recap.jpg`). Registration copies the examples into the ignored local data
-folder and persists them for later restarts. The catalogue exposes only registered
-local URLs. Examples play inline, muted and looping while visible, with native
-playback/fullscreen controls. Try on my media still opens the editable live preview.
-Private uploaded footage and rendered examples are never committed to GitHub.
-Without installed examples, the existing live-preview action remains available.
+`class-recap.jpg`). A folder can contain a subset of recipe IDs. Registration adds
+or replaces those pairs in the private local data folder. Examples play inline, muted
+and looping while visible, with native playback controls. Event recap can reuse the
+installed `class-recap` example. For starters without samples, the gallery displays
+“Preview coming soon”. In the Advanced editor, Try on my media opens the editable
+live preview. Keep the source media and rendered previews private.
 
 ## Typography, themes and logos
 
