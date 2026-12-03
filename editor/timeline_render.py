@@ -152,22 +152,33 @@ def finish_timeline(timeline, store, root, width=None, height=None):
     filters += [f'color=c={accent}:s={width}x{max(4,height//128)}:r=30:d={timeline["duration"]}[progress]',
                 f'[{current}][progress]overlay=x=\'-w+w*t/{timeline["duration"]}\':y=H-h[withprogress]']
     current = 'withprogress'
+    audio_start = len(filters)
     audio = '0:a'
+    if timeline.get('narration_key'):
+        args += ['-i', str(store.path(timeline['narration_key']))]
+        filters += [f'[{index}:a]aresample=48000,aformat=channel_layouts=stereo[narration]',
+                    '[0:a][narration]amix=inputs=2:duration=first:normalize=0[spoken]']
+        audio = 'spoken'
+        index += 1
     for music in timeline['tracks']['audio']:
         args += ['-stream_loop', '-1', '-i', str(store.path(music['key']))]
         filters += [f'[{index}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music["volume"]},atrim=duration={timeline["duration"]},afade=t=out:st={max(0,timeline["duration"]-1)}:d=1[music]']
         if music['duck']:
-            filters += ['[0:a]asplit=2[voice][control]', '[music][control]sidechaincompress=threshold=0.025:ratio=8:attack=20:release=350[ducked]', '[voice][ducked]amix=inputs=2:duration=first:normalize=0[mixed]']
+            filters += [f'[{audio}]asplit=2[voice][control]', '[music][control]sidechaincompress=threshold=0.025:ratio=8:attack=20:release=350[ducked]', '[voice][ducked]amix=inputs=2:duration=first:normalize=0[mixed]']
         else:
-            filters += ['[0:a][music]amix=inputs=2:duration=first:normalize=0[mixed]']
+            filters += [f'[{audio}][music]amix=inputs=2:duration=first:normalize=0[mixed]']
         audio = 'mixed'
-    if timeline.get('interview'):
+    if timeline.get('interview') or timeline.get('normalize_audio'):
         # Analyse the exact mixed stream, then apply the measured second pass.
-        analysis=run([os.environ.get('FFMPEG','ffmpeg'),'-hide_banner','-nostdin','-loglevel','info','-y','-filter_complex_threads','1','-protocol_whitelist','file,pipe',*args,'-filter_complex',';'.join(filters+[f'[{audio}]loudnorm=I=-14:TP=-1:LRA=11:print_format=json[measure]']),'-map',f'[{current}]' if current!='0:v' else '0:v','-map','[measure]','-t',str(timeline['duration']),'-f','null','-'],root)
+        measure = filters[audio_start:] + [f'[{audio}]loudnorm=I=-14:TP=-1:LRA=11:print_format=json[measure]']
+        analysis = run([os.environ.get('FFMPEG', 'ffmpeg'), '-hide_banner', '-nostdin', '-loglevel', 'info',
+                        '-filter_complex_threads', '1', '-protocol_whitelist', 'file,pipe', *args,
+                        '-filter_complex', ';'.join(measure), '-map', '[measure]',
+                        '-t', str(timeline['duration']), '-f', 'null', '-'], root)
         matches=re.findall(r'\{[^{}]*"input_i"[^{}]*\}',analysis.stderr.decode(errors='replace'),re.S)
-        require(matches,'Could not measure interview loudness.')
+        require(matches,'Could not measure audio loudness.')
         loudness=json.loads(matches[-1])
-        require(all(str(loudness[k]) not in ('-inf','inf','nan') for k in ('input_i','input_tp','input_lra','input_thresh','target_offset')),'Interview audio is silent or cannot be measured.')
+        require(all(str(loudness[k]) not in ('-inf','inf','nan') for k in ('input_i','input_tp','input_lra','input_thresh','target_offset')),'Audio is silent or cannot be measured.')
         normalizer=(f"loudnorm=I=-14:TP=-1:LRA=11:measured_I={loudness['input_i']}:measured_TP={loudness['input_tp']}:"
                     f"measured_LRA={loudness['input_lra']}:measured_thresh={loudness['input_thresh']}:offset={loudness['target_offset']}:linear=true")
         filters.append(f'[{audio}]{normalizer}[finalaudio]')

@@ -1183,6 +1183,20 @@ small {
   margin-top: 5px;
   color: var(--muted);
 }
+.content-captions {
+  margin: 20px 0;
+}
+.content-captions label {
+  display: block;
+  margin-top: 16px;
+}
+.content-captions output {
+  margin-left: 8px;
+}
+.content-captions > button:last-child {
+  display: block;
+  margin-top: 16px;
+}
 .content-actions {
   display: flex;
   align-items: end;

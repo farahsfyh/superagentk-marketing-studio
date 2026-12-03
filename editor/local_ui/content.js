@@ -286,7 +286,7 @@ function refreshContentResult() {
   if (!panel || !item) return;
   const readyJobs = new Map(state.jobs.filter(job => job.content_id === item.id && job.result)
     .map(job => [job.id, job.result]));
-  const signature = JSON.stringify([item.id, item.status, item.progress, item.error, readyJobs.size]);
+  const signature = JSON.stringify([item.id, item.status, item.progress, item.error, readyJobs.size, item.captions]);
   if (panel.dataset.signature === signature) return;
   panel.dataset.signature = signature;
   panel.replaceChildren();
@@ -320,6 +320,36 @@ function refreshContentResult() {
     videos.append(append(el("figure"), video, el("figcaption", ratio + " · " + result.duration + "s")));
   }
   panel.append(videos);
+  const copy = el("section", undefined, "content-captions");
+  for (const [key, label] of [["caption_long", "Long caption"], ["caption_short", "Short caption"]]) {
+    const value = item.captions?.[key];
+    if (!value) continue;
+    const field = el("textarea");
+    field.value = value;
+    field.readOnly = true;
+    field.rows = key === "caption_long" ? 8 : 4;
+    const status = el("output");
+    status.setAttribute("aria-live", "polite");
+    const copyButton = button("Copy", async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        status.textContent = "Copied";
+      } catch {
+        field.focus();
+        field.select();
+        status.textContent = "Caption selected. Use your device’s copy command.";
+      }
+    });
+    copyButton.setAttribute("aria-label", "Copy " + label.toLowerCase());
+    append(copy, labeledControl(label, field), copyButton, status);
+  }
+  if (item.status === "draft") {
+    copy.append(button("Rewrite caption", () => contentAction(async () => {
+      state.content_items[item.id] = await api("/api/content/rewrite-caption", { id: item.id });
+      refreshContentResult();
+    })));
+  }
+  if (copy.childElementCount) panel.append(copy);
   const actions = el("div", undefined, "content-actions");
   const changeBox = el("input");
   changeBox.type = "text";

@@ -28,6 +28,7 @@ Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-
 | POST `/api/exports` | `Demo.export({draft, consent})` saves the draft, compiles the export timeline and returns a job. |
 | POST `/api/previews` | `Demo.submit(plan)` validates a legacy segment plan and returns one preview job per selected format. |
 | POST `/api/content` | Queue generation with `workspace_id`, `template`, `inputs`, `asset_keys`, optional `auto_select`, `formats` and `permission: true`. Send `{id}` for a variation, or `{id, change}` for a revision. Returns the new ContentItem. |
+| POST `/api/content/rewrite-caption` | Replaces the post copy on a ready draft using its saved story and brand snapshot. Returns the updated ContentItem. |
 | POST `/api/content/approve` | `{id}` records local approval after all formats render. |
 | POST `/api/settings` | `{advanced_editor: boolean}` sets visibility of the manual editor link. |
 | POST `/api/transcriptions` | `Demo.start_transcription({key, language, in?, out?})` queues local speech recognition for the selected source range. |
@@ -130,3 +131,30 @@ job IDs. A failed format marks the attempt failed and blocks approval.
 Regeneration and revision create a child item with its own exports. A shorter
 revision may go below the recipe's first-draft duration range while retaining
 each photo, at least one second per scene and at least five seconds overall.
+
+
+## Captions and audio
+
+A new ContentItem stores `captions.caption_long` and `captions.caption_short` before
+rendering. The caption recipe is private. The text adapter can select and order
+approved wording from the accepted plan and the user's inputs. CTA, URL and
+hashtags are added by the server. The selected text adapter uses the existing
+ledger, text call estimate and workspace cap. If that adapter is unavailable,
+captions use the grounded local default. Draft rewrites keep the same video jobs
+and brand snapshot. Approve the finished copy to lock it with the video.
+
+Content migration v2 initializes `last_content_music` and fills any missing
+`captions` containers. Older exports are preserved. An older draft can use
+Rewrite caption to add copy, or Regenerate to produce an export with music.
+Each new story selects one original CC0 loop for all its formats. The last
+selection is recorded per workspace. The timeline mixes and ducks the loop
+against speech, then measures and normalizes the finished mix to about
+-14 LUFS. See [music provenance](../music/README.md).
+
+The starter recipes ship with narration off. For a recipe that enables
+`voiceover`, the local renderer synthesizes scene headlines without cutting
+speech and displays each spoken headline for its audio duration. Mock emits
+timing tones, with no audio service or key required. To synthesize speech on
+Windows, set `AUTOPILOT_TTS_PROVIDER=windows` and install a System.Speech
+desktop voice for the requested language. The local adapter uses no paid API.
+The renderer rejects speech that exceeds a scene instead of truncating it.
