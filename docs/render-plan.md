@@ -80,3 +80,27 @@ The older `/api/previews` path validates a plan with `editor.plan.validate(plan)
 The plan requires `workspace_id`, `project_id`, positive integer `version`, `template` (`interview_reel`, `session_interview`, `event_recap` or `ad_cutdown`), unique selected `formats`, `target_seconds` (up to 95), `title`, `cta`, `style`, `clips` and ordered `segments`. Style requires three hex colours (`background`, `text`, `accent`), `font_key`, true `font_licensed` and `logo_key`. Clips are keyed by ID and require `original_key`.
 
 Each segment requires `clip`, source `in` and `out`, `role` (`ask`, `answer`, `session` or `broll`), true `pause_checked` and a `people` list. The optional plan-level `people` map contains confirmed and consenting people. An optional segment `name_card` must reference a visible person with a name, title and company. Optional `audio` defaults to `speech` and can be `mute`. Optional `frame` defaults to `fit` and can be `center_crop`. Optional `captions` are ordered `{start, end, text}` rows timed relative to each segment. The edit duration includes a two-second title card and three-second end card. This engine returns the `checks` map with `plan`, `duration`, `format`, `audio_stream` and `checksum`.
+
+## Director photo stories
+
+Call `demo.director.generate_plan(workspace_id, template_id, inputs, asset_keys, format)` in the local Python process. It returns a version-1 timeline for `render_timeline` with two extra fields. `creative_plan` keeps the accepted scene order, 30 fps output time ranges, copy, language and music mood. `generation` records the source, text attempts and photo description statuses. This method only generates the plan. The editor's regular export and approval flow stays in place.
+
+The Director validates selected uploaded photos and required recipe inputs before calling providers. It allows complete lines of supplied copy and prewritten neutral labels in Malay, English and Chinese. This preserves product names and prevents invented business facts. Provider output can vary the selection, order and timing subject to the recipe rules. Unusable output gets one retry with validation feedback. The rule-based fallback uses the same checks. The renderer puts photos and copy in separate areas and overlays the supplied brand logo using the existing logo pipeline. If a Chinese profile has no configured font, the renderer uses the installed `cjk` system font when available. Install it or set a suitable brand font for Chinese text. The timeline retains the recipe's music mood for music selection in a later stage.
+
+### Provider settings
+
+Both roles default to Mock. Set the TEXT and VISION roles independently in the server process environment. Use a model that supports JSON Schema for TEXT and one that also supports image input for VISION.
+
+| Environment variable | Value |
+| --- | --- |
+| `AUTOPILOT_TEXT_PROVIDER`, `AUTOPILOT_VISION_PROVIDER` | `mock`, `openai`, `anthropic` or `gemini` |
+| `AUTOPILOT_TEXT_MODEL`, `AUTOPILOT_VISION_MODEL` | Model ID for a selected remote provider |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | Credential for the selected provider |
+| `AUTOPILOT_WORKSPACE_CAP_USD` | Cumulative estimated USD cap, applied independently to each workspace. Defaults to zero. |
+| `AUTOPILOT_TEXT_CALL_ESTIMATE_USD`, `AUTOPILOT_VISION_CALL_ESTIMATE_USD` | Conservative estimated USD per remote request. Must be positive to enable paid calls for that role. |
+
+The same cap and role estimates apply to all workspaces on the local server. Set conservative estimates for the selected models, including image tokens and maximum output. This is an estimated-spend cap based on operator configuration. The provider invoice remains the authority for actual spend. Each attempt reserves its estimate before issuing a request, and retries reserve separately. An interrupted or timed-out request keeps its reservation because its billing outcome is unknown. Mock calls record zero tokens and zero cost.
+
+On first use the Director creates `<data>/director.sqlite3` and migrates it from version 0 to version 1. The database holds photo descriptions by asset key and a usage ledger with workspace, provider, model, purpose, UTC time, status, tokens when available and estimated cost in millionths of one USD. The existing `state.json` requires no conversion. Keep the database private alongside the editor data. Successful Mock descriptions are cached too. Changing vision providers applies to photos that have yet to be described. A remote vision adapter sends resized JPEG photo data to the selected provider. A remote text adapter sends the filled recipe, relevant approved copy and photo descriptions.
+
+The adapters follow the official structured-output contracts for [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) and [Gemini generateContent](https://ai.google.dev/api/generate-content).

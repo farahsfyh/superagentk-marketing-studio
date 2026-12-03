@@ -51,11 +51,11 @@ def finite(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def compile_timeline(draft, assets, for_export=True):
+def compile_timeline(draft, assets, for_export=True, *, starter_recipe=None, scene_lengths=None):
     """Fill a recipe without changing source IDs, user text or explicit trims."""
     require(isinstance(draft, dict), 'Project must be an object.')
     by_key = {a['key']: a for a in assets}
-    recipe = next((r for r in recipes() if r['id'] == draft.get('template')), None)
+    recipe = starter_recipe or next((r for r in recipes() if r['id'] == draft.get('template')), None)
     require(recipe is not None, 'Choose a template.')
     mode = draft.get('mode', 'mix')
     require(mode in recipe['modes'], 'This template does not support that mode.')
@@ -114,12 +114,22 @@ def compile_timeline(draft, assets, for_export=True):
         require(isinstance(draft.get(field, ''), str) and len(draft.get(field, '')) <= 160
                 and not any(ord(c) < 32 for c in draft.get(field, '')), f'Keep {field} to one short line.')
     transition = recipe['transition']
-    overlap = min(transition['seconds'], duration / len(selected) / 4) if len(selected) > 1 else 0
+    if scene_lengths is not None:
+        require(starter_recipe is not None and len(scene_lengths) == len(selected)
+                and all(type(length) is int and length >= 30 for length in scene_lengths)
+                and sum(scene_lengths) == round(duration * 30), 'Invalid Director scene lengths.')
+    shortest = min(scene_lengths) / 30 if scene_lengths else duration / len(selected)
+    overlap = min(transition['seconds'], shortest / 4) if len(selected) > 1 else 0
     # Quantize once so many short slots cannot accumulate encoder frame rounding.
-    overlap = round(overlap * 30) / 30
-    total_frames = round(duration * 30) + round(overlap * 30) * (len(selected) - 1)
-    base_frames, extra = divmod(total_frames, len(selected))
-    lengths = [(base_frames + (1 if index < extra else 0)) / 30 for index in range(len(selected))]
+    overlap_frames = round(overlap * 30)
+    overlap = overlap_frames / 30
+    if scene_lengths:
+        lengths = [(length + (overlap_frames if index < len(selected) - 1 else 0)) / 30
+                   for index, length in enumerate(scene_lengths)]
+    else:
+        total_frames = round(duration * 30) + overlap_frames * (len(selected) - 1)
+        base_frames, extra = divmod(total_frames, len(selected))
+        lengths = [(base_frames + (1 if index < extra else 0)) / 30 for index in range(len(selected))]
     tracks = {'video': [], 'image': [], 'text': [], 'audio': []}
     cursor = 0
     for index, (item, asset, length) in enumerate(zip(selected, media, lengths)):
