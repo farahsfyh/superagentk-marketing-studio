@@ -98,11 +98,27 @@ def finish_timeline(timeline, store, root, width=None, height=None):
     font = fonts().get(style['font'], {}).get('path') or store.path(style['font'])
     args, filters, current = ['-i', 'assembled.mp4'], [], '0:v'
     photo_story = timeline.get('layout') == 'photo-story'
+    if photo_story:
+        for number, card in enumerate(timeline.get('story_cards', [])):
+            colour = style['palette']['background'].replace('#', '0x')
+            output = f'storycard{number}'
+            filters.append(f"[{current}]drawbox=x=0:y=0:w=iw:h=ih:color={colour}:t=fill:enable='gte(t,{card['start']})*lt(t,{card['end']})'[{output}]")
+            current = output
     overlays = list(timeline['tracks']['text'])
     for clip in clips:
         if clip['caption']:
             overlays.append({'text': clip['caption'], 'start': clip['start'], 'end': clip['start'] + clip['duration'], 'position': 'caption'})
     index = 1
+    qr = timeline.get('website_qr') if photo_story else None
+    if qr:
+        from .qr import qr_image
+        image = qr_image(qr['url'], round(min(width, height) * .24))
+        image.save(root / 'website-qr.png')
+        args += ['-i', 'website-qr.png']
+        y = round(height * .33 - image.height / 2)
+        filters.append(f"[{current}][{index}:v]overlay=x=(W-w)/2:y={y}:enable='gte(t,{qr['start']})*lt(t,{qr['end']})'[websiteqr]")
+        current = 'websiteqr'
+        index += 1
     for overlay in overlays:
         corner=style.get('logo_corner','top-right')
         title_top=.24 if style.get('logo') and corner.startswith('top') else .15
