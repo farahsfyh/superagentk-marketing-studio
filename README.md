@@ -53,10 +53,17 @@ matching installed voice and is disabled in the shipped templates.
 
 ## Operator integrations
 
+- [SuperAgentK Agent API setup](docs/agent-api.md)
+- [Agent OpenAPI 3.1 contract](docs/openapi-agent.json)
 - [Director and model configuration](docs/render-plan.md)
 - [Private Google Drive/Sheet and n8n publishing](docs/publishing.md)
 - [Renderer contracts and local API](docs/render-plan.md)
 - [Interview workflow and client branding](docs/interview-reel-guide.md)
+
+The machine API uses a dedicated loopback listener (`--agent-only`), isolated
+workspace data and keys provisioned to private files. Keep the password-free
+operator editor off public ingress. See the Agent API guide for the authenticated
+routes, key provisioning and the TLS gateway boundary.
 
 Real generation providers need operator credentials and cost settings; live
 publishing needs the configured Drive/Sheet or n8n destination and its
