@@ -23,6 +23,12 @@ pilot, not an authenticated public service.
 4. Choose a compatible template. Six recipes live in `/templates`: Photo dump
    beat, Class recap, Testimonial clean, Promo countdown, Story slideshow and
    Cinematic. Filter by pace or music mood.
+Each template card has separate **Preview template** and **Use template** actions.
+Preview plays silently on compatible media already on this computer, lists its
+actual effects, and can jump directly to a transition. Back returns to the prior
+project without changing it; Use applies the template while retaining media and
+text. With one media item, the preview explains why there is no transition.
+
 5. Watch the live canvas preview, scrub it, add title/CTA/scene text, choose one
    of ten colour themes and three locally installed font choices, or upload a
    font/logo/music track. Swapping templates preserves media, user text and

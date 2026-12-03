@@ -696,3 +696,54 @@ small {
 .card-preview video {
   pointer-events: none;
 }
+
+.preview-trigger {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.template-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.template-features {
+  font-size: 12px !important;
+  color: #315e49 !important;
+  line-height: 1.6;
+}
+.template-mini .template-features {
+  display: block !important;
+}
+.template-mini .template-actions {
+  gap: 4px;
+}
+.template-mini .template-actions button {
+  font-size: 11px;
+  padding: 6px;
+}
+.feature-list {
+  padding-left: 20px;
+  line-height: 2.2;
+}
+.active-template-note {
+  padding: 10px 14px;
+  background: #e5f1e9;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.look-cinematic img,
+.look-cinematic video {
+  filter: grayscale(1);
+}
+.look-story-slideshow img,
+.look-story-slideshow video {
+  filter: sepia(0.18);
+}
+.template-mini .card-body p.template-features {
+  display: block;
+}

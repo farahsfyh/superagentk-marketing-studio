@@ -16,6 +16,7 @@ let catalog,
 let compiledTimeline = null,
   compiledSignature = "",
   timelineTimer;
+let audition = null;
 const cache = new Map(),
   fontCache = new Set();
 let musicPlayer = null;
@@ -101,10 +102,11 @@ function scheduleSave() {
   saveTimer = setTimeout(() => save(false), 650);
 }
 async function save(notify = true) {
-  if (!project) return;
+  if (!project || audition) return;
+  const savedProject = structuredClone(project);
   try {
-    await api("/api/projects", project);
-    state.projects[project.id] = structuredClone(project);
+    await api("/api/projects", savedProject);
+    state.projects[savedProject.id] = savedProject;
     if (notify) toast("Draft saved on this computer.");
   } catch (e) {
     toast(e.message);
@@ -209,23 +211,212 @@ function previewVisual(parent, label, index = 0) {
   parent.append(box);
   return box;
 }
+function templateFeatures(t) {
+  const transition = {
+    cut: "Clean cuts",
+    fade: "Smooth crossfades",
+    slideleft: "Sliding transitions",
+  }[t.transition.type];
+  const effects = t.effects.map(
+    (e) =>
+      ({ zoom: "Slow push-in", warm: "Warm colour", mono: "Black & white" })[
+        e
+      ] || e,
+  );
+  return [transition, ...effects];
+}
 function templateCard(t, index, choose, mini = false) {
-  const b = button(
-    "",
-    () => choose(t),
+  const card = el(
+    "article",
+    undefined,
     "card" + (project?.template === t.id ? " selected" : ""),
   );
-  previewVisual(b, t.name, index);
+  const visual = button(
+    "",
+    () => startTemplatePreview(t, choose),
+    "preview-trigger",
+  );
+  visual.setAttribute("aria-label", "Preview " + t.name);
+  const box = previewVisual(visual, "▶ Preview template", index);
+  box.classList.add("look-" + t.id);
   const body = el("div", undefined, "card-body");
+  append(body, el("h3", t.name), el("p", t.description));
   append(
     body,
-    el("h3", t.name),
-    el("p", t.description),
+    el("p", templateFeatures(t).join(" · "), "template-features"),
     el("span", t.duration + "s", "pill"),
     el("span", t.pace, "pill"),
   );
-  b.append(body);
-  return b;
+  const actions = el("div", undefined, "template-actions");
+  append(
+    actions,
+    button("Preview template", () => startTemplatePreview(t, choose), "small"),
+    button("Use template", () => choose(t), "small primary"),
+  );
+  body.append(actions);
+  append(card, visual, body);
+  return card;
+}
+function startTemplatePreview(t, choose) {
+  if (audition) return;
+  const own = selected().filter((a) => t.media.includes(a.kind));
+  const pool = own.length
+    ? own
+    : state.assets.filter((a) => t.media.includes(a.kind) && !a.unavailable);
+  if (!pool.length) {
+    toast(
+      "Add " +
+        (t.media.length === 1
+          ? t.media[0] === "video"
+            ? "a clip"
+            : "photos"
+          : "photos or clips") +
+        " to see this template on your media.",
+    );
+    choose(t);
+    return;
+  }
+  clearTimeout(saveTimer);
+  if (project) save(false);
+  audition = {
+    project,
+    screen,
+    time,
+    tabName,
+    selectedClip,
+    compiledTimeline,
+    compiledSignature,
+    choose,
+    template: t,
+  };
+  pauseSources();
+  project = {
+    id: "template-audition",
+    name: t.name + " preview",
+    mode: "mix",
+    template: t.id,
+    media: pool
+      .slice(0, 40)
+      .map((a, i) => ({
+        id: a.id || "preview-" + i,
+        key: a.key,
+        in: a.in || 0,
+        out: a.out || a.duration,
+        caption: a.caption || "",
+      })),
+    duration: t.duration,
+    palette: audition.project?.palette || "midnight",
+    font: audition.project?.font || catalog.fonts[0]?.id,
+    logo: audition.project?.logo || null,
+    music: null,
+    title: audition.project?.title || "",
+    cta: audition.project?.cta || "",
+  };
+  compiledTimeline = null;
+  compiledSignature = "";
+  screen = "template-preview";
+  time = 0;
+  playing = true;
+  lastTick = performance.now();
+  requestTimeline();
+  render();
+  window.scrollTo(0, 0);
+}
+function endTemplatePreview(apply = false) {
+  if (!audition) return;
+  pauseSources();
+  const previous = audition;
+  const previewMedia = structuredClone(project.media);
+  ({
+    project,
+    screen,
+    time,
+    tabName,
+    selectedClip,
+    compiledTimeline,
+    compiledSignature,
+  } = previous);
+  audition = null;
+  playing = false;
+  if (apply) {
+    previous.choose(previous.template);
+    if (previous.screen === "home") {
+      project.media = previewMedia;
+      go("editor");
+      playing = true;
+      lastTick = performance.now();
+      if ($("play")) $("play").textContent = "Pause";
+      scheduleSave();
+    }
+  } else render();
+}
+function templatePreviewScreen() {
+  const t = audition.template;
+  app.append(
+    button("← Back to templates", () => endTemplatePreview(), "quiet"),
+  );
+  app.append(
+    heading(
+      "Preview: " + t.name,
+      "Playing on " +
+        selected().length +
+        " of your media items. This preview does not change your project.",
+    ),
+  );
+  const shell = el("div", undefined, "editor-shell");
+  shell.append(stage());
+  const panel = el("aside", undefined, "export-fields");
+  append(panel, el("h2", "What this template changes"), el("p", t.description));
+  const list = el("ul", undefined, "feature-list");
+  templateFeatures(t).forEach((f) => list.append(el("li", f)));
+  list.append(
+    el("li", t.duration + "-second suggested length · " + t.pace + " pacing"),
+  );
+  panel.append(list);
+  if (selected().length > 1)
+    panel.append(
+      button("Jump to next transition", () => {
+        const clips = timeline();
+        const next = clips.find((c) => c.start > time + 0.25) || clips[1];
+        time = next.start + next.overlap / 2;
+        syncPreview();
+      }),
+    );
+  else
+    panel.append(
+      el(
+        "p",
+        "Add two or more photos or clips to see transitions between them.",
+      ),
+    );
+  panel.append(
+    el(
+      "p",
+      "Silent preview. Your selected music is kept when you apply the template.",
+    ),
+  );
+  if (t.id === "photo-dump-beat")
+    panel.append(
+      el(
+        "p",
+        "Evenly timed cuts in this phase; automatic beat detection is not available yet.",
+      ),
+    );
+  if (t.id === "promo-countdown")
+    panel.append(
+      el(
+        "p",
+        "This version adds slides and push-ins. Automatic countdown numbers are not available yet.",
+      ),
+    );
+  append(
+    panel,
+    button("Use this template", () => endTemplatePreview(true), "primary"),
+    button("Back without changing", () => endTemplatePreview()),
+  );
+  shell.append(panel);
+  app.append(shell);
+  syncPreview();
 }
 function home() {
   const hero = el("div", undefined, "hero");
@@ -461,7 +652,11 @@ function chooseTemplate(t) {
       t.id; /* media, trims and user text deliberately stay intact */
   }, false);
   if (project.mode !== "mix" && !project.music) tabName = "music";
+  time = 0;
   go("editor");
+  playing = true;
+  lastTick = performance.now();
+  if ($("play")) $("play").textContent = "Pause";
 }
 function gallery(parent, mini = false) {
   const grid = el("div", undefined, mini ? "template-mini" : "template-grid");
@@ -578,6 +773,13 @@ function editor() {
   const shell = el("div", undefined, "editor-shell");
   const left = el("div");
   left.append(stage());
+  left.append(
+    el(
+      "p",
+      recipe().name + ": " + templateFeatures(recipe()).join(" · "),
+      "active-template-note",
+    ),
+  );
   const tl = el("div", undefined, "timeline");
   append(
     tl,
@@ -974,7 +1176,8 @@ function drawSource(ctx, a, local, alpha = 1, offset = 0) {
     );
     if (Math.abs(n.currentTime - desired) > 0.25)
       n.currentTime = Math.max(0, desired);
-    n.muted = !playing || project.mode === "song" || !a.audio;
+    n.muted =
+      Boolean(audition) || !playing || project.mode === "song" || !a.audio;
     if (playing && local < (a.out || a.duration) - (a.in || 0))
       n.play().catch(() => {});
     else n.pause();
@@ -1081,7 +1284,7 @@ function syncPreview() {
   if ($("scrub")) $("scrub").value = time;
   if ($("stamp"))
     $("stamp").textContent = `${time.toFixed(1)} / ${project.duration}s`;
-  if (project.music && playing) {
+  if (project.music && playing && !audition) {
     if (!musicPlayer || musicPlayer.dataset.key !== project.music) {
       musicPlayer?.pause();
       musicPlayer = new Audio(mediaURL(project.music));
@@ -1103,7 +1306,8 @@ function animate(now) {
     if (time >= project.duration) time = 0;
     lastTick = now;
   }
-  if ((screen === "editor" || screen === "export") && project) syncPreview();
+  if (["editor", "export", "template-preview"].includes(screen) && project)
+    syncPreview();
   requestAnimationFrame(animate);
 }
 function exportScreen() {
@@ -1223,6 +1427,10 @@ function renderJobs() {
 function render() {
   renderToken++;
   app.replaceChildren();
+  if (screen === "template-preview") {
+    templatePreviewScreen();
+    return;
+  }
   if (screen === "home") {
     home();
     return;
@@ -1286,6 +1494,7 @@ for (const [id, role] of [
   };
 $("home").onclick = (e) => {
   e.preventDefault();
+  if (audition) endTemplatePreview();
   save(false);
   go("home");
 };
