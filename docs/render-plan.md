@@ -17,7 +17,8 @@ Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-
 
 | Method and path | Handler and result |
 | --- | --- |
-| GET `/api/catalog` | `Handler.do_GET` → `Demo.template_catalog()` plus modes, palettes, available fonts and transcription languages. |
+| GET `/api/catalog` | Seven starter recipes with public input and photo requirements, formats and available sample previews. |
+| GET `/api/catalog/advanced` | Six manual editor layouts plus modes, palettes, available fonts and transcription languages. |
 | GET `/api/state` | `Handler.do_GET` returns the persisted state under the demo lock. This is how clients read job and transcription progress. |
 | POST `/api/assets?name=…&role=logo` | `Handler.do_POST` accepts raw file bytes and records the upload after metadata and derivative preparation. The role is optional. |
 | POST `/api/projects` | `Demo.save_project(draft)` saves the draft by ID. |
@@ -32,7 +33,11 @@ Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-
 
 ## Catalog and persistence
 
-`editor.timeline.recipes()` reads the six sorted schema-version-1 files in [templates](../templates). Each defines its supported media and modes, default duration, pacing, transition, effects, text style, music mood, media slots and look defaults. `Demo.template_catalog()` adds a `preview` object with `video` and `poster` URLs when both registered files exist. The files contain no template prompts. Use the optional `--template-previews` flag to install the matching MP4/JPG pairs from a local folder.
+`editor.template_recipes.load_recipes()` validates one schema-version-2 JSON file per template. The private starter recipes live in [templates/recipes](../templates/recipes), outside the legacy server’s unfiltered JSON scan. The prompt-free Advanced layouts live directly in [templates](../templates). `editor.timeline.recipes()` selects the six Advanced layouts by audience and uses their original media, mode, duration and styling fields. Existing saved drafts keep their template IDs, and the compiled timeline stays at version 1. The recipe upgrade requires no local state migration.
+
+Generation code can call `fill_prompt(template, brand_context, inputs, photo_descriptions)`. It checks the required inputs and photo count and expands `{{brand.*}}`, `{{inputs.*}}` and `{{photos}}` as JSON data. Both public catalogs remove `prompt` and `caption_prompt` before returning recipes.
+
+`Demo.template_catalog()` adds `preview.video` and `preview.poster` URLs when both registered files exist. Event recap can use the installed `class-recap` example until a dedicated `event-recap` pair is available. Unavailable starter samples display “Preview coming soon”. Use the optional `--template-previews` flag to install MP4/JPG pairs from a local folder.
 
 `Demo` stores metadata in `<data>/state.json`, with `--data` defaulting to `.editor-local`. `Demo.save()` writes a temporary file and replaces the record. The root contains the following records and files.
 

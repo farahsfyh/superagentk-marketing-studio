@@ -41,7 +41,7 @@ class TimelineTests(unittest.TestCase):
         catalog = recipes()
         self.assertEqual(len(catalog), 6)
         recipe = next(item for item in catalog if item['id'] == example['template'])
-        self.assertEqual(recipe['schema_version'], 1)
+        self.assertEqual(recipe['schema_version'], 2)
 
         key = 'local/assets/example.mp4'
         cues = [{field: overlay[field] for field in ('start', 'end', 'text')}
@@ -67,13 +67,17 @@ class TimelineTests(unittest.TestCase):
             demo=Demo(root)
             with patch('editor.local.probe',return_value={'duration':15}):
                 demo.install_template_previews(source)
-            self.assertEqual(len(demo.template_catalog()),6)
-            self.assertTrue(all(t.get('preview',{}).get('video','').startswith('/media/local/template-previews/') for t in demo.template_catalog()))
+            self.assertEqual(len(demo.template_catalog(advanced=True)),6)
+            self.assertTrue(all(t.get('preview',{}).get('video','').startswith('/media/local/template-previews/') for t in demo.template_catalog(advanced=True)))
             server=ThreadingHTTPServer(('127.0.0.1',0),handler(demo))
             threading.Thread(target=server.serve_forever,daemon=True).start()
             base=f'http://127.0.0.1:{server.server_port}'
             try:
                 with urllib.request.urlopen(base+'/api/catalog') as response:
+                    starters = {t['id']: t for t in json.load(response)['templates']}
+                self.assertTrue(starters['event-recap']['preview']['video'].endswith('/class-recap.mp4'))
+                self.assertNotIn('preview', starters['showcase-tour'])
+                with urllib.request.urlopen(base+'/api/catalog/advanced') as response:
                     catalog=json.load(response)
                 self.assertTrue(all('preview' in t for t in catalog['templates']))
                 request=urllib.request.Request(base+catalog['templates'][0]['preview']['video'],headers={'Range':'bytes=0-6'})
@@ -86,7 +90,15 @@ class TimelineTests(unittest.TestCase):
             finally:
                 server.shutdown();server.server_close();demo.pool.shutdown()
             reopened=Demo(root)
-            self.assertTrue(all('preview' in t for t in reopened.template_catalog()))
+            self.assertTrue(all('preview' in t for t in reopened.template_catalog(advanced=True)))
+            with tempfile.TemporaryDirectory() as additional:
+                Path(additional, 'event-recap.mp4').write_bytes(b'new-example')
+                Image.new('RGB', (30, 50), 'blue').save(Path(additional, 'event-recap.jpg'))
+                with patch('editor.local.probe', return_value={'duration': 30}):
+                    reopened.install_template_previews(additional)
+                starters = {t['id']: t for t in reopened.template_catalog()}
+                self.assertTrue(starters['event-recap']['preview']['video'].endswith('/event-recap.mp4'))
+                self.assertTrue(all('preview' in t for t in reopened.template_catalog(advanced=True)))
             reopened.pool.shutdown()
 
     def test_supported_ratios_and_invalid_dimensions(self):
