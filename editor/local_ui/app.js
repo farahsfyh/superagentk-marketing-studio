@@ -1,5 +1,7 @@
 const $=id=>document.getElementById(id); let state={assets:[],jobs:[]};
 function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
+function markRequired(control,required=true){control.required=required;control.setAttribute('aria-required',String(required));const label=control.closest('label');let marker=label.querySelector('.required-marker');if(required&&!marker){marker=node('span',' *');marker.className='required-marker';marker.setAttribute('aria-hidden','true');label.insertBefore(marker,control);}else if(!required&&marker)marker.remove();}
+for(const id of ['project','version','title','cta','format','target','logo','font','background','text','licensed'])markRequired($(id));
 function message(text){$('message').textContent=text;}
 async function api(path,options={}){const res=await fetch(path,options);const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value;}
 function options(select,assets){const old=select.value;select.replaceChildren();for(const a of assets){const opt=node('option',a.name);opt.value=a.key;select.append(opt);}if(assets.some(a=>a.key===old))select.value=old;}
@@ -10,6 +12,8 @@ const caption=field(grid,'Caption (optional)','textarea','');const people=field(
 const facts=field(grid,'Speaker details: one Name | Title | Company per line','textarea','');
 const consent=field(grid,'I verified these identities and have permission to use their footage.','checkbox',false);
 const pause=field(grid,'I checked the cut boundaries.','checkbox',false);const mute=field(grid,'Mute this scene','checkbox',false);
+for(const control of [source,start,end,pause])markRequired(control);
+const updateSpeakerRequirements=()=>{const required=Boolean(people.value.trim()||facts.value.trim());markRequired(facts,required);markRequired(consent,required);};people.addEventListener('input',updateSpeakerRequirements);facts.addEventListener('input',updateSpeakerRequirements);
 box.data={source,start,end,caption,people,facts,consent,pause,mute};box.append(grid);
 for(const [label,action] of [['Move up',()=>{if(box.previousElementSibling)box.before(box.previousElementSibling);}],['Move down',()=>{if(box.nextElementSibling)box.after(box.nextElementSibling);}],['Remove',()=>box.remove()]]){const b=node('button',label);b.onclick=action;box.append(b);} $('scenes').append(box);}
 function plan(){const clips={},segments=[],people={},names=new Map();let personIndex=0;
