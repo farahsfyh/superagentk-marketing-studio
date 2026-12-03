@@ -1,0 +1,74 @@
+# Local editor and render contracts
+
+Run from the repository root with Python 3.10, Pillow, FFmpeg and FFprobe. See [local setup](../editor/LOCAL_DEMO.md) for installation and [transcription requirements](../editor/transcription-requirements.txt) for the optional speech runtime.
+
+```powershell
+python -m editor.local
+python -m unittest discover -s editor/tests
+```
+
+On Windows, set `EDITOR_TEST_FONT` to an installed TTF such as `C:/Windows/Fonts/arial.ttf` for the legacy media integration tests.
+
+The default address is `http://127.0.0.1:8765`. Pass `--ffmpeg` and `--ffprobe` if the executables are off PATH. Use `--port` and `--data` to start an isolated instance alongside an active session. The loopback server serves `editor/local_ui/index.html`, `app.js` and `style.css` directly.
+
+## Local API
+
+Every route is dispatched in `editor/local.py:handler`. POST requires `X-Editor-Request: 1` and a same-origin request if the browser supplies an Origin. GET and POST check the loopback Host header.
+
+| Method and path | Handler and result |
+| --- | --- |
+| GET `/api/catalog` | `Handler.do_GET` → `Demo.template_catalog()` plus modes, palettes, available fonts and transcription languages. |
+| GET `/api/state` | `Handler.do_GET` returns the persisted state under the demo lock. This is how clients read job and transcription progress. |
+| POST `/api/assets?name=…&role=logo` | `Handler.do_POST` accepts raw file bytes and records the upload after metadata and derivative preparation. The role is optional. |
+| POST `/api/projects` | `Demo.save_project(draft)` saves the draft by ID. |
+| POST `/api/brand-kits` | `Demo.save_brand_kit({name, draft})` validates and saves brand details and style settings. |
+| POST `/api/timeline` | `compile_timeline(draft, assets, for_export=False)` returns a browser preview timeline. |
+| POST `/api/exports` | `Demo.export({draft, consent})` saves the draft, compiles the export timeline and returns a job. |
+| POST `/api/previews` | `Demo.submit(plan)` validates a legacy segment plan and returns one preview job per selected format. |
+| POST `/api/transcriptions` | `Demo.start_transcription({key, language, in?, out?})` queues local speech recognition for the selected source range. |
+
+`GET /media/<key>` serves registered uploads and their listed browser derivatives, job output files and installed template previews. It supports single byte-range requests. `GET /fonts/<id>` serves an available system font selected by the catalog's ID.
+
+## Catalog and persistence
+
+`editor.timeline.recipes()` reads the six sorted schema-version-1 files in [templates](../templates). Each defines its supported media and modes, default duration, pacing, transition, effects, text style, music mood, media slots and look defaults. `Demo.template_catalog()` adds a `preview` object with `video` and `poster` URLs when both registered files exist. The files contain no template prompts. Use the optional `--template-previews` flag to install the matching MP4/JPG pairs from a local folder.
+
+`Demo` stores metadata in `<data>/state.json`, with `--data` defaulting to `.editor-local`. `Demo.save()` writes a temporary file and replaces the record. The root contains the following records and files.
+
+| Record | Contents |
+| --- | --- |
+| `projects` | Drafts keyed by project ID, including draft transcripts and corrections. |
+| `assets` | Array of upload records. Originals and prepared derivatives live below `<data>/local/assets/`. |
+| `brand_kits` | Records keyed by kit ID, each with ID, name, validated `brand` and selected style `settings`. |
+| `jobs` | Array of job records, each holding a compiled `timeline` or a legacy `plan` and format. Ready jobs hold output keys under `local/outputs/`. |
+| `transcriptions` | Task records keyed by ID with source key, language, trim range, status and result or error. |
+| `template_previews` | Optional mapping from template ID to MP4/JPG keys below `local/template-previews/`. |
+
+`Demo.export` reuses equivalent nonfailed jobs and assigns a new version when there is no equivalent nonfailed job for that project. The legacy preview path deduplicates by project and plan version and requires identical content for reuse. `Demo.run` uses one in-process executor thread for both render paths. It creates temporary scratch space and invokes FFmpeg and FFprobe through synchronous subprocess calls. The local job transitions from `queued` to `rendering` to `ready_for_review` or `failed`. A separate single-thread executor extracts audio and runs transcription; progress runs through `queued`, `extracting`, `loading_model`, `transcribing`, then `ready` or `failed`. Startup marks interrupted jobs as failed. The local executor does not replay persisted jobs. The hosted PostgreSQL and Drive workers are separate.
+
+## Template export timeline
+
+`editor.timeline.compile_timeline(draft, assets, for_export=True)` is the validation and compilation boundary. Use it to turn a template choice, ordered asset references, optional trims and text, style and transcript data into a timeline. `Demo.export` separately enforces confirmation for media and applicable brand details, music and uploaded fonts. It accepts a draft and consent, while the worker consumes the resulting timeline.
+
+The complete [example timeline](render-timeline.example.json) comes from a saved local export job. Project and clip identifiers, asset keys and text were replaced with placeholders. The fixture includes the actual field structure, timings and format. The referenced asset is a placeholder. The unittest reconstructs the draft with synthetic asset metadata and checks that the compiler emits the same JSON.
+
+| Object | Fields and meanings |
+| --- | --- |
+| Timeline | `schema_version: 1`, `project_id`, `name`, `template`, `mode`, `duration` in seconds, `ratio`, integer `width` and `height`, `style`, and `tracks`. Each timeline has one ratio. |
+| `style` | `palette` with `id`, `name`, `background`, `text`, `accent`. The style also includes `font`, `caption_font`, `caption_highlight`, `brand` with `name`, `website`, `cta`, nullable `logo` and `logo_original` storage keys, `logo_size`, `logo_opacity`, `logo_corner`, `text_style`, `text_preset`, `font_scale`, `font_weight`, `text_shadow`. Font values are available system font IDs or uploaded font keys. |
+| `tracks.video[]`, `tracks.image[]` | Each item has `id`, `key`, `kind`, timeline `start` and `duration`, source `in` and `out`, boolean `audio`, `transition: {type, seconds}`, `effects` array and `caption` string. Optional `render_key` selects a prepared source. Interview video may add `interview`, `focus_x` and `focus_y`. Interview cards have `kind: "card"` and `key: null` on the image track. |
+| `tracks.text[]` | Each row has `text`, timeline `start` and `end`, `position`, and optional `highlight`. Regular templates use `title`, `cta`, `footer` and `timed-caption`. Interview rendering adds `poster`, `question`, `speaker`, `caption` and `endcard`. The renderer also turns per-clip caption strings into overlays. |
+| `tracks.audio[]` | Zero or one compiled music row with `key`, `start`, `duration`, `volume`, `duck` and `loop`. The renderer loops and trims music to the timeline duration. |
+| Interview-only timeline fields | `interview: true`, `attribution`, `verification` with `transcripts`, `caption_timing`, `automatic_asr`, `render_retranscription`, and strings `captions_srt`, `social_caption`. |
+
+All track arrays are present even when empty. Valid dimensions are 1080×1920, 1080×1350, 1080×1080 and 1920×1080. Standard templates distribute slots on 30 fps boundaries and account for transition overlap. Source trim times are separate from slot duration. Short clips may hold their final frame and pad audio to fill the slot. Timed source captions map onto the output clock and are clipped to the visible source and slot.
+
+`editor.timeline_render.render_timeline(timeline, store, root, quality='export')` resolves media through `store.path(key)` and writes `output.mp4` and `thumbnail.jpg` in scratch. `quality='preview'` lowers the resolution for engine callers. The browser timeline preview is drawn by JavaScript. The renderer verifies duration within 0.12 seconds, exact output dimensions and an audio stream, then returns `path`, `thumbnail`, `duration`, `width`, `height`, `checksum`, `review_required`, `verification`, `social_caption` and `captions_srt`. `Demo.run` publishes the two files, checks the saved checksums and persists storage keys in place of scratch paths.
+
+## Legacy segment plan
+
+The older `/api/previews` path validates a plan with `editor.plan.validate(plan)`, then invokes `editor.module.render_preview(plan, format_name, store, scratch, job_id)` for each requested format. That adapter downloads the assets and calls `editor.render.render(plan, files, directory, format_name, quality='preview')`. The same engine also supports the separate hosted worker flow. Its checked-in [example segment plan](../editor/example-plan.json) uses an example workspace. The local route requires `workspace_id: "local"` and references to uploaded local footage, font and logo.
+
+The plan requires `workspace_id`, `project_id`, positive integer `version`, `template` (`interview_reel`, `session_interview`, `event_recap` or `ad_cutdown`), unique selected `formats`, `target_seconds` (up to 95), `title`, `cta`, `style`, `clips` and ordered `segments`. Style requires three hex colours (`background`, `text`, `accent`), `font_key`, true `font_licensed` and `logo_key`. Clips are keyed by ID and require `original_key`.
+
+Each segment requires `clip`, source `in` and `out`, `role` (`ask`, `answer`, `session` or `broll`), true `pause_checked` and a `people` list. The optional plan-level `people` map contains confirmed and consenting people. An optional segment `name_card` must reference a visible person with a name, title and company. Optional `audio` defaults to `speech` and can be `mute`. Optional `frame` defaults to `fit` and can be `center_crop`. Optional `captions` are ordered `{start, end, text}` rows timed relative to each segment. The edit duration includes a two-second title card and three-second end card. This engine returns the `checks` map with `plan`, `duration`, `format`, `audio_stream` and `checksum`.

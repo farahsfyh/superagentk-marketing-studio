@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "project_id": "example-project",
+  "name": "Example project",
+  "template": "class-recap",
+  "mode": "mix",
+  "duration": 15,
+  "ratio": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "style": {
+    "palette": {
+      "id": "cobalt",
+      "name": "Cobalt",
+      "background": "#183bad",
+      "text": "#ffffff",
+      "accent": "#e8f283"
+    },
+    "font": "clean",
+    "caption_font": "clean",
+    "caption_highlight": "#e8f283",
+    "brand": {
+      "name": "",
+      "website": "",
+      "cta": ""
+    },
+    "logo": null,
+    "logo_original": null,
+    "logo_size": 0.16,
+    "logo_opacity": 1,
+    "logo_corner": "top-right",
+    "text_style": "clean",
+    "text_preset": "label",
+    "font_scale": 1,
+    "font_weight": 400,
+    "text_shadow": true
+  },
+  "tracks": {
+    "video": [
+      {
+        "id": "example-clip",
+        "key": "local/assets/example.mp4",
+        "kind": "video",
+        "start": 0,
+        "duration": 15.0,
+        "in": 0,
+        "out": 7.698231,
+        "audio": true,
+        "transition": {
+          "type": "fade",
+          "seconds": 0
+        },
+        "effects": [],
+        "caption": ""
+      }
+    ],
+    "image": [],
+    "text": [
+      {
+        "text": "Example caption 1.",
+        "start": 0,
+        "end": 1.18,
+        "position": "timed-caption"
+      },
+      {
+        "text": "Example caption 2.",
+        "start": 1.18,
+        "end": 3.54,
+        "position": "timed-caption"
+      },
+      {
+        "text": "Example caption 3.",
+        "start": 3.54,
+        "end": 3.98,
+        "position": "timed-caption"
+      },
+      {
+        "text": "Example caption 4.",
+        "start": 4.38,
+        "end": 6.02,
+        "position": "timed-caption"
+      },
+      {
+        "text": "Example caption 5.",
+        "start": 6.02,
+        "end": 6.76,
+        "position": "timed-caption"
+      }
+    ],
+    "audio": []
+  }
+}

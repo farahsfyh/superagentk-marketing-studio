@@ -35,6 +35,30 @@ def draft():
 
 
 class TimelineTests(unittest.TestCase):
+    def test_documented_timeline_matches_compiler(self):
+        example_path = Path(__file__).resolve().parents[2] / 'docs' / 'render-timeline.example.json'
+        example = json.loads(example_path.read_text(encoding='utf-8'))
+        catalog = recipes()
+        self.assertEqual(len(catalog), 6)
+        recipe = next(item for item in catalog if item['id'] == example['template'])
+        self.assertEqual(recipe['schema_version'], 1)
+
+        key = 'local/assets/example.mp4'
+        cues = [{field: overlay[field] for field in ('start', 'end', 'text')}
+                for overlay in example['tracks']['text']]
+        project = {
+            'id': 'example-project', 'name': 'Example project', 'template': 'class-recap',
+            'mode': 'mix', 'ratio': '16:9', 'duration': 15, 'palette': 'cobalt', 'font': 'clean',
+            'media': [{'id': 'example-clip', 'key': key, 'in': 0, 'out': 7.698231}],
+            'transcripts': {key: {
+                'enabled': True, 'reviewed': True, 'in': 0, 'out': 7.698231,
+                'transcript': ' '.join(cue['text'] for cue in cues), 'cues': cues,
+            }},
+        }
+        uploaded = [{'key': key, 'kind': 'video', 'duration': 7.698231, 'audio': True}]
+        with patch('editor.timeline.fonts', return_value={'clean': {}}):
+            self.assertEqual(compile_timeline(project, uploaded), example)
+
     def test_rendered_template_examples_are_registered_and_served_privately(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as source:
             for recipe in recipes():
