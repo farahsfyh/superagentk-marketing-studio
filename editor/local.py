@@ -1,4 +1,4 @@
-"""Loopback-only, single-user demo. Run with python -m editor.local."""
+"""Loopback editor and dedicated agent workspace listener."""
 import argparse
 import copy
 import re
@@ -15,6 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 
+from . import agent_api
+from .workspaces import Workspaces, migrate_workspace, provision, update_profile
 from .module import render_preview
 from .director import Director
 from .campaigns import Campaigns, migrate_campaigns
@@ -29,8 +31,8 @@ from .branding import prepare_logo, validate_brand
 from .brand_profiles import (EXAMPLE, apply_profile_to_kit, filled, migrate_brand_profiles,
                              profile_from_kit, validate_profile)
 from .transcription import LANGUAGES, transcribe_audio
-from PIL import Image, ImageOps, ImageFont
-from .plan import object_key, require, validate
+from PIL import Image, ImageOps, ImageFont, UnidentifiedImageError
+from .plan import PlanError, object_key, require, validate
 
 STARTER_PREVIEW_FALLBACKS = {'event-recap': 'class-recap'}
 
@@ -56,7 +58,9 @@ class LocalStore:
 
 
 class Demo:
-    def __init__(self, root):
+    def __init__(self, root, *, workspace_id="local"):
+        self.workspace_id = workspace_id
+        self.upload_lock = threading.Lock()
         self.store = LocalStore(root)
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -64,6 +68,7 @@ class Demo:
         self.director = Director(self)
         self.record = self.store.root / 'state.json'
         self.state = json.loads(self.record.read_text(encoding='utf-8')) if self.record.exists() else {'assets': [], 'jobs': []}
+        migrate_workspace(self.state, workspace_id)
         self.state.setdefault('projects', {})
         self.state.setdefault('brand_kits', {})
         migrate_brand_profiles(self.state)
@@ -263,8 +268,9 @@ class Demo:
             workspace_id = payload.get('workspace_id')
             previous = None
             if workspace_id is not None:
-                require(isinstance(workspace_id, str) and workspace_id in kits, 'Unknown brand profile.')
-                previous = kits[workspace_id]
+                require(isinstance(workspace_id, str) and (workspace_id in kits
+                        or workspace_id == self.workspace_id != 'local'), 'Unknown brand profile.')
+                previous = kits.get(workspace_id)
             if payload.get('example') is True:
                 require(workspace_id is None, 'Load the example as a separate profile.')
                 workspace_id = 'example-aitraining2u'
@@ -351,20 +357,61 @@ class Demo:
                 self.save()
 
 
-def handler(demo):
+def handler(demo, *, workspaces=None):
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, status, value):
+        def reply(self, status, value, headers=None):
             body = json.dumps(value).encode()
             self.send_response(status)
             self.send_header('Content-Type', 'application/json')
+            self.send_header('Cache-Control', 'no-store')
+            for name, content in (headers or {}).items():
+                self.send_header(name, content)
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def log_request(self, code='-', size='-'):
+            if workspaces is None:
+                super().log_request(code, size)
+            else:
+                self.log_message('Agent HTTP %s', code)
+
+        def agent_workspace(self):
+            selected = workspaces.authenticate(self.headers.get('Authorization', '')) if workspaces else None
+            if selected is None:
+                self.reply(401, {'error': 'A valid workspace bearer key is required.'}, {'WWW-Authenticate': 'Bearer'})
+            elif not workspaces.allow(selected.workspace_id):
+                self.reply(429, {'error': 'Workspace rate limit reached.'}, {'Retry-After': '60'})
+            else:
+                return selected
+            return None
+
+        def agent_error(self, error):
+            if isinstance(error, agent_api.Missing):
+                return self.reply(404, {'error': 'Resource not found.'})
+            if isinstance(error, (Image.DecompressionBombError, UnidentifiedImageError)):
+                return self.reply(400, {'error': 'Upload a valid photo of at most 40 megapixels.'})
+            if isinstance(error, PlanError):
+                return self.reply(400, {'error': str(error)})
+            if isinstance(error, (TypeError, ValueError, KeyError, OverflowError, RecursionError)):
+                return self.reply(400, {'error': 'The request is invalid.'})
+            return self.reply(500, {'error': 'The workspace operation could not be completed.'})
 
         def do_GET(self):
             route = unquote(urlsplit(self.path).path)
             try:
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Open this demo using its 127.0.0.1 address.')
+                if workspaces is not None or self.headers.get('Authorization') or route.startswith('/api/agent/'):
+                    selected = self.agent_workspace()
+                    if selected is None:
+                        return
+                    try:
+                        media = agent_api.MEDIA_ROUTE.fullmatch(route)
+                        if media is None:
+                            return self.reply(200, agent_api.get(selected, route))
+                        return self.send_file(agent_api.media(selected, media), ranged=True)
+                    except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError, Image.DecompressionBombError) as error:
+                        return self.agent_error(error)
                 if route == '/api/catalog':
                     return self.reply(200, {'templates': demo.template_catalog()})
                 if route == '/api/catalog/advanced':
@@ -391,43 +438,52 @@ def handler(demo):
                 else:
                     require(route in ('/', '/app.js', '/brand-profile.js', '/content.js', '/campaigns.js', '/style.css'), 'Unknown page.')
                     path = Path(__file__).parent / 'local_ui' / ('index.html' if route == '/' else route[1:])
-                size = path.stat().st_size
-                start, end = 0, size - 1
-                ranged = self.headers.get('Range') if route.startswith('/media/') else None
-                if ranged:
-                    match = re.fullmatch(r'bytes=(\d+)-(\d*)', ranged)
-                    if not match or int(match[1]) >= size:
-                        self.send_response(416)
-                        self.send_header('Content-Range', f'bytes */{size}')
-                        self.end_headers()
-                        return
-                    start = int(match[1])
-                    end = min(int(match[2]) if match[2] else size - 1, size - 1)
-                    require(end >= start, 'Invalid media range.')
-                self.send_response(206 if ranged else 200)
-                self.send_header('Content-Type', mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
-                self.send_header('Cache-Control', 'no-store')
-                self.send_header('Accept-Ranges', 'bytes')
-                if ranged:
-                    self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
-                self.send_header('Content-Length', str(end - start + 1))
-                self.end_headers()
-                with path.open('rb') as source:
-                    source.seek(start)
-                    remaining = end - start + 1
-                    while remaining:
-                        chunk = source.read(min(remaining, 1024 * 1024))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        remaining -= len(chunk)
+                return self.send_file(path, ranged=route.startswith('/media/'))
             except (ValueError, OSError) as error:
                 self.reply(404, {'error': str(error)})
+
+        def send_file(self, path, *, ranged):
+            size = path.stat().st_size
+            start, end = 0, size - 1
+            range_header = self.headers.get('Range') if ranged else None
+            if range_header:
+                match = re.fullmatch(r'bytes=(\d+)-(\d*)', range_header)
+                if not match or int(match[1]) >= size:
+                    self.send_response(416)
+                    self.send_header('Content-Range', f'bytes */{size}')
+                    self.end_headers()
+                    return
+                start = int(match[1])
+                end = min(int(match[2]) if match[2] else size - 1, size - 1)
+                require(end >= start, 'Invalid media range.')
+            self.send_response(206 if range_header else 200)
+            self.send_header('Content-Type', mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            if range_header:
+                self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+            self.send_header('Content-Length', str(end - start + 1))
+            self.end_headers()
+            with path.open('rb') as source:
+                source.seek(start)
+                remaining = end - start + 1
+                while remaining:
+                    chunk = source.read(min(remaining, 1024 * 1024))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
 
         def do_POST(self):
             try:
                 require(self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}', 'Invalid local host.')
-                if urlsplit(self.path).path == '/api/queue/callback':
+                route = urlsplit(self.path)
+                if (workspaces is not None or route.path.startswith('/api/agent/')
+                        or self.headers.get('Authorization') and route.path != '/api/queue/callback'):
+                    self.connection.settimeout(30)
+                    return self.agent_post(route)
+                if route.path == '/api/queue/callback':
                     try:
                         length = int(self.headers.get('Content-Length', '0'))
                         require(0 < length <= 65536, 'Invalid callback size.')
@@ -442,51 +498,7 @@ def handler(demo):
                 route = urlsplit(self.path)
                 if route.path == '/api/assets':
                     require(0 < length <= 100 * 1024 * 1024, 'Upload a file up to 100 MB.')
-                    name = parse_qs(route.query).get('name', ['upload'])[0]
-                    suffix = Path(name).suffix.lower()
-                    require(suffix in ('.mp4', '.mov', '.jpg', '.jpeg', '.png', '.webp', '.ttf', '.otf', '.mp3', '.wav', '.m4a', '.ogg'), 'Use photos, MP4/MOV clips, music or a TTF/OTF font.')
-                    role = parse_qs(route.query).get('role')
-                    if role in (['photo'], ['logo']):
-                        require(suffix in ('.jpg', '.jpeg', '.png', '.webp'), 'Choose an image.')
-                    key = 'local/assets/' + uuid.uuid4().hex + suffix
-                    path = demo.store.path(key)
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    remaining = length
-                    with path.open('wb') as target:
-                        while remaining:
-                            chunk = self.rfile.read(min(remaining, 1024 * 1024))
-                            require(chunk, 'Upload was interrupted.')
-                            target.write(chunk)
-                            remaining -= len(chunk)
-                    kind = ('video' if suffix in ('.mp4', '.mov') else 'font' if suffix in ('.ttf', '.otf') else 'audio' if suffix in ('.mp3', '.wav', '.m4a', '.ogg') else 'image')
-                    if role == ['logo']:
-                        kind = 'logo'
-                    asset = {'key': key, 'name': name[:180], 'kind': kind}
-                    if kind in ('image', 'logo'):
-                        with Image.open(path) as image:
-                            require(image.width * image.height <= 40_000_000, 'Use photos smaller than 40 megapixels.')
-                            thumb = ImageOps.exif_transpose(image).convert('RGB')
-                            asset.update(width=thumb.width, height=thumb.height)
-                            thumb.thumbnail((540, 960))
-                            preview_key = key + '-thumb.jpg'
-                            thumb.save(demo.store.path(preview_key))
-                            asset.update(thumbnail=preview_key, proxy=preview_key)
-                        if kind == 'logo':
-                            asset.update(prepare_logo(demo.store, key))
-                    elif kind == 'video':
-                        asset.update(prepare_video(demo.store, key))
-                    elif kind == 'font':
-                        ImageFont.truetype(str(path), 24)
-                    else:
-                        from .render import run
-                        details = json.loads(run([os.environ.get('FFPROBE', 'ffprobe'), '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path)], path.parent).stdout)
-                        require(any(s['codec_type'] == 'audio' for s in details['streams']), 'This file has no audio.')
-                        asset['duration'] = float(details['format']['duration'])
-                        require(0 < asset['duration'] <= 3600, 'Choose a music track under one hour.')
-                    with demo.lock:
-                        demo.state['assets'].append(asset)
-                        demo.save()
-                    return self.reply(201, asset)
+                    return self.upload(demo, route, length)
                 require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions',
                                        '/api/content', '/api/content/approve', '/api/content/rewrite-caption',
                                        '/api/queue/schedule', '/api/queue/unschedule', '/api/queue/delete',
@@ -528,6 +540,112 @@ def handler(demo):
             except (ValueError, TypeError, KeyError, OSError) as error:
                 self.reply(400, {'error': str(error)})
 
+        def json_body(self, maximum):
+            length = int(self.headers.get('Content-Length', '0'))
+            require(0 < length <= maximum, 'Request body size is invalid.')
+            raw = self.rfile.read(length)
+            require(len(raw) == length, 'The request body was interrupted.')
+            return json.loads(raw)
+
+        def agent_post(self, route):
+            callback = re.fullmatch(r'/api/agent/callbacks/([a-z][a-z0-9-]{0,47})', route.path)
+            if callback and workspaces is not None:
+                selected = workspaces.demos.get(callback[1])
+                try:
+                    require(selected and selected.post_queue.callback_authorized(
+                        callback[1], self.headers.get('Authorization', '')), 'Invalid posting callback.')
+                    if not workspaces.allow(callback[1]):
+                        return self.reply(429, {'error': 'Workspace rate limit reached.'}, {'Retry-After': '60'})
+                    receipt = self.json_body(65536)
+                    return self.reply(200, selected.post_queue.callback(self.headers, receipt))
+                except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError):
+                    return self.reply(400, {'error': 'The posting callback was rejected.'})
+            selected = self.agent_workspace()
+            if selected is None:
+                return
+            try:
+                if route.path == '/api/assets':
+                    length = int(self.headers.get('Content-Length', '0'))
+                    require(0 < length <= agent_api.MAX_PHOTO_BYTES, 'Upload a photo up to 10 MiB.')
+                    with selected.upload_lock:
+                        return self.upload(selected, route, length, agent=True)
+                status, result = agent_api.post(selected, route.path, self.json_body(1024 * 1024))
+                return self.reply(status, result)
+            except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError, Image.DecompressionBombError) as error:
+                return self.agent_error(error)
+
+        def upload(self, selected, route, length, *, agent=False):
+            name = parse_qs(route.query).get('name', ['upload'])[0]
+            suffix = Path(name).suffix.lower()
+            require(suffix in ('.mp4', '.mov', '.jpg', '.jpeg', '.png', '.webp', '.ttf', '.otf', '.mp3', '.wav', '.m4a', '.ogg'), 'Use photos, MP4/MOV clips, music or a TTF/OTF font.')
+            role = parse_qs(route.query).get('role')
+            if agent:
+                require(role in (None, ['photo']), 'Agent uploads only accept photos.')
+                role = ['photo']
+                name = Path(name.replace(chr(92), '/')).name
+                require(name and len(name) <= 180 and not any(ord(c) < 32 for c in name), 'Choose a valid photo name.')
+                require(len(selected.state['assets']) < agent_api.MAX_AGENT_PHOTOS, 'The workspace photo library is full.')
+            if role in (['photo'], ['logo']):
+                require(suffix in ('.jpg', '.jpeg', '.png', '.webp'), 'Choose an image.')
+            key = 'local/assets/' + uuid.uuid4().hex + suffix
+            path = selected.store.path(key)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                remaining = length
+                with path.open('wb') as target:
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                        require(chunk, 'Upload was interrupted.')
+                        target.write(chunk)
+                        remaining -= len(chunk)
+                kind = ('video' if suffix in ('.mp4', '.mov') else 'font' if suffix in ('.ttf', '.otf') else 'audio' if suffix in ('.mp3', '.wav', '.m4a', '.ogg') else 'image')
+                if role == ['logo']:
+                    kind = 'logo'
+                asset = {'key': key, 'name': name[:180], 'kind': kind}
+                if kind in ('image', 'logo'):
+                    with Image.open(path) as image:
+                        if agent:
+                            require(not getattr(image, 'is_animated', False), 'Upload a still photo.')
+                            expected = {'.jpg': 'JPEG', '.jpeg': 'JPEG', '.png': 'PNG', '.webp': 'WEBP'}
+                            require(image.format == expected[suffix], 'Photo bytes must match the filename extension.')
+                        require(image.width * image.height <= 40_000_000, 'Use photos smaller than 40 megapixels.')
+                        thumb = ImageOps.exif_transpose(image).convert('RGB')
+                        asset.update(width=thumb.width, height=thumb.height)
+                        thumb.thumbnail((540, 960))
+                        preview_key = key + '-thumb.jpg'
+                        thumb.save(selected.store.path(preview_key))
+                        asset.update(thumbnail=preview_key, proxy=preview_key)
+                    if kind == 'logo':
+                        asset.update(prepare_logo(selected.store, key))
+                elif kind == 'video':
+                    asset.update(prepare_video(selected.store, key))
+                elif kind == 'font':
+                    ImageFont.truetype(str(path), 24)
+                else:
+                    from .render import run
+                    details = json.loads(run([os.environ.get('FFPROBE', 'ffprobe'), '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path)], path.parent).stdout)
+                    require(any(s['codec_type'] == 'audio' for s in details['streams']), 'This file has no audio.')
+                    asset['duration'] = float(details['format']['duration'])
+                    require(0 < asset['duration'] <= 3600, 'Choose a music track under one hour.')
+                with selected.lock:
+                    profile = selected.state['brand_kits'][selected.workspace_id]['profile'] if agent else None
+                    library = profile.setdefault('photo_library', []) if agent else None
+                    selected.state['assets'].append(asset)
+                    if agent:
+                        library.append({'asset_key': key, 'tags': []})
+                    try:
+                        selected.save()
+                    except OSError:
+                        selected.state['assets'].pop()
+                        if agent:
+                            library.pop()
+                        raise
+            except Exception:
+                path.unlink(missing_ok=True)
+                selected.store.path(key + '-thumb.jpg').unlink(missing_ok=True)
+                raise
+            return self.reply(201, agent_api.photo(asset) if agent else asset)
+
     return Handler
 
 
@@ -538,27 +656,55 @@ def main():
     parser.add_argument('--ffmpeg')
     parser.add_argument('--ffprobe')
     parser.add_argument('--template-previews', type=Path, help='Install local template MP4/JPG preview pairs at startup.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--agent-only', action='store_true', help='Serve only authenticated agent workspace routes.')
+    mode.add_argument('--provision-workspace', nargs=3, metavar=('ID', 'PROFILE_JSON', 'PRIVATE_KEY_FILE'))
+    mode.add_argument('--workspace-profile', nargs=2, metavar=('ID', 'PROFILE_JSON'))
     args = parser.parse_args()
+    if args.template_previews and (args.agent_only or args.provision_workspace or args.workspace_profile):
+        parser.error('Install editor previews through the local editor server.')
     for name in ('ffmpeg', 'ffprobe'):
         if getattr(args, name):
             os.environ[name.upper()] = getattr(args, name)
-    demo = Demo(args.data)
+    if args.provision_workspace:
+        identifier, profile_file, key_file = args.provision_workspace
+        try:
+            provision(args.data, identifier, Path(profile_file), Path(key_file), Demo)
+        except (ValueError, TypeError, KeyError, OSError):
+            parser.exit(1, 'Workspace setup failed. Check the profile, ID, private key file and data directory.\n')
+        print(f'Workspace {identifier} created. Read the one-time key from {Path(key_file).resolve()}.')
+        return
+    if args.workspace_profile:
+        identifier, profile_file = args.workspace_profile
+        try:
+            update_profile(args.data, identifier, Path(profile_file), Demo)
+        except (ValueError, TypeError, KeyError, OSError):
+            parser.exit(1, 'Profile update failed. Check the workspace ID and profile JSON.\n')
+        print(f'Workspace {identifier} profile updated.')
+        return
+    workspaces = Workspaces(args.data, Demo) if args.agent_only else None
+    if args.agent_only:
+        load_recipes()
+    demo = None if args.agent_only else Demo(args.data)
     if args.template_previews:
         demo.install_template_previews(args.template_previews)
-    server = ThreadingHTTPServer(('127.0.0.1', args.port), handler(demo))
-    print(f'Local Video Editor: http://127.0.0.1:{args.port}', flush=True)
-    demo.post_queue.start()
-    demo.campaigns.start()
+    instances = workspaces.demos.values() if args.agent_only else [demo]
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), handler(demo, workspaces=workspaces))
+    print(f'{"Agent API" if args.agent_only else "Local Video Editor"}: http://127.0.0.1:{args.port}', flush=True)
+    for instance in instances:
+        instance.post_queue.start()
+        instance.campaigns.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
-        demo.campaigns.close()
-        demo.post_queue.close()
-        demo.pool.shutdown(wait=True)
-        demo.transcription_pool.shutdown(wait=True)
+        for instance in instances:
+            instance.campaigns.close()
+            instance.post_queue.close()
+            instance.pool.shutdown(wait=True)
+            instance.transcription_pool.shutdown(wait=True)
 
 
 if __name__ == '__main__':

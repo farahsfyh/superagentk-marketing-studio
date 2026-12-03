@@ -37,7 +37,7 @@ def utc(value):
     raise PlanError('Include the time zone for the schedule.')
 
 
-def load_config():
+def load_config(workspace_id=None):
     filename = os.getenv('EDITOR_PUBLISHER_CONFIG')
     if not filename:
         return {}
@@ -45,6 +45,8 @@ def load_config():
         config = json.load(config_file)
     require(isinstance(config, dict) and all(isinstance(value, dict) for value in config.values()),
             'Supply publisher settings by workspace ID.')
+    if workspace_id is not None:
+        config = {workspace_id: config[workspace_id]} if workspace_id in config else {}
     for settings in config.values():
         for field in ('oauth', 'webhook_token', 'callback_token'):
             require(field not in settings, 'Read publisher credentials from environment variables.')
@@ -68,7 +70,8 @@ def load_config():
 class PostQueue:
     def __init__(self, demo, config=None, now=None, factory=configured_publisher):
         self.demo = demo
-        self.config = load_config() if config is None else config
+        scope = getattr(demo, 'workspace_id', 'local')
+        self.config = load_config(scope if scope != 'local' else None) if config is None else config
         self.now = now or timestamp
         self.factory = factory
         self.tick_lock = Lock()
@@ -149,7 +152,7 @@ class PostQueue:
                     return
                 return self.schedule_campaign(item, 'auto')
             else:
-                self.schedule(item, self.now(), approval='auto')
+                self.schedule(item, item.get('requested_schedule_at') or self.now(), approval='auto')
         except PlanError as error:
             item['post_error'] = str(error)
 
@@ -282,6 +285,11 @@ class PostQueue:
                     history[photo_key] = old_photos
             raise
 
+    def callback_authorized(self, workspace_id, received):
+        token = self.config.get(workspace_id, {}).get('callback_token')
+        return isinstance(token, str) and bool(token) and hmac.compare_digest(
+            ('Bearer ' + token).encode(), received.encode())
+
     def callback(self, headers, payload):
         require(isinstance(payload, dict) and isinstance(payload.get('Post ID'), str)
                 and POST_ID.fullmatch(payload['Post ID']), 'Supply a valid Post ID.')
@@ -289,11 +297,10 @@ class PostQueue:
             item = next((item for item in self.demo.state['content_items'].values()
                          if item.get('post_id') == payload['Post ID']), None)
             config = self.config.get(item['workspace_id'], {}) if item else {}
-            token = config.get('callback_token')
             received = headers.get('Authorization', '')
             delivery_key = headers.get('Idempotency-Key', '')
-            require(isinstance(token, str) and token and item['publisher'] == 'webhook'
-                    and hmac.compare_digest(('Bearer ' + token).encode(), received.encode())
+            require(item and item['publisher'] == 'webhook'
+                    and self.callback_authorized(item['workspace_id'], received)
                     and hmac.compare_digest(item['delivery_key'].encode(), delivery_key.encode())
                     and item['destination'] == self.destination(config) and item.get('post_attempts'),
                     'Invalid posting callback.')

@@ -1,0 +1,1422 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SuperAgentK Agent API",
+    "version": "1.0.0",
+    "description": "Workspace-scoped machine API for the dedicated agent listener."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8766",
+      "description": "Example loopback configuration."
+    }
+  ],
+  "security": [
+    {
+      "WorkspaceKey": []
+    }
+  ],
+  "paths": {
+    "/api/agent/templates": {
+      "get": {
+        "operationId": "listTemplates",
+        "summary": "List starter templates",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "templates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Template"
+                      }
+                    }
+                  },
+                  "required": [
+                    "templates"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        }
+      }
+    },
+    "/api/assets": {
+      "post": {
+        "operationId": "uploadPhoto",
+        "summary": "Upload a still photo",
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Filename with the same extension as the photo encoding.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 180,
+              "pattern": "\\.(?:[Jj][Pp][Ee]?[Gg]|[Pp][Nn][Gg]|[Ww][Ee][Bb][Pp])$"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Optional upload role.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "photo"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Raw photo bytes, up to 10 MiB and 40 megapixels. Multipart is unsupported.",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/assets": {
+      "get": {
+        "operationId": "listPhotos",
+        "summary": "List workspace photo uploads",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "assets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Photo"
+                      }
+                    }
+                  },
+                  "required": [
+                    "assets"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        }
+      }
+    },
+    "/api/agent/content": {
+      "post": {
+        "operationId": "createContent",
+        "summary": "Generate content with photo and brand inputs",
+        "responses": {
+          "202": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentId"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContent"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/content/{id}": {
+      "get": {
+        "operationId": "getContent",
+        "summary": "Read content status and outputs",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque workspace resource identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}(?:-[1-9][0-9]*)?$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/content/{id}/approve": {
+      "post": {
+        "operationId": "approveContent",
+        "summary": "Approve and schedule rendered content",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approve"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque workspace resource identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}(?:-[1-9][0-9]*)?$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/campaigns": {
+      "post": {
+        "operationId": "createCampaign",
+        "summary": "Plan a dated campaign",
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Campaign"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCampaign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/campaigns/{id}": {
+      "get": {
+        "operationId": "getCampaign",
+        "summary": "Read a campaign plan",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Campaign"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque workspace resource identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/campaigns/{id}/accept": {
+      "post": {
+        "operationId": "acceptCampaign",
+        "summary": "Accept reviewed campaign items for rendering",
+        "responses": {
+          "202": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Campaign"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptCampaign"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque workspace resource identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/callbacks/{workspace_id}": {
+      "post": {
+        "operationId": "receivePublishingCallback",
+        "summary": "Record a webhook receipt",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{32}(?:-[1-9][0-9]*)?$"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Callback"
+              }
+            }
+          },
+          "description": "A publisher receipt of at most 64 KiB."
+        },
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace that owns the delivery.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Identifier from the original webhook delivery.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "PublisherCallbackToken": []
+          }
+        ]
+      }
+    },
+    "/api/agent/media/photos/{id}": {
+      "get": {
+        "operationId": "downloadPhoto",
+        "summary": "Download workspace photo",
+        "responses": {
+          "200": {
+            "description": "Complete file.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Unsupported or unsatisfiable range."
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque workspace resource identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "Optional single byte range.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^bytes=[0-9]+-[0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/media/videos/{id}": {
+      "get": {
+        "operationId": "downloadVideo",
+        "summary": "Download workspace video",
+        "responses": {
+          "200": {
+            "description": "Complete file.",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/WorkspaceFailure"
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Unsupported or unsatisfiable range."
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque workspace resource identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "Optional single byte range.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^bytes=[0-9]+-[0-9]*$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "WorkspaceKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Provisioned workspace ID and secret."
+      },
+      "PublisherCallbackToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Workspace webhook callback token."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "TemplateInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "before-after",
+              "countdown",
+              "event-recap",
+              "promo-offer",
+              "showcase-tour",
+              "testimonial-quote",
+              "tips-explainer"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateInput"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "9:16",
+                "1:1",
+                "16:9"
+              ]
+            }
+          },
+          "photos": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "inputs",
+          "formats",
+          "photos"
+        ],
+        "additionalProperties": false
+      },
+      "Photo": {
+        "type": "object",
+        "properties": {
+          "asset_key": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        },
+        "required": [
+          "asset_key",
+          "name",
+          "width",
+          "height",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "CreateContent": {
+        "type": "object",
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "enum": [
+              "before-after",
+              "countdown",
+              "event-recap",
+              "promo-offer",
+              "showcase-tour",
+              "testimonial-quote",
+              "tips-explainer"
+            ]
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "asset_keys": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "minItems": 1,
+                "maxItems": 12,
+                "uniqueItems": true
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              }
+            ]
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "9:16",
+                "1:1",
+                "16:9"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true
+          },
+          "permission": {
+            "type": "boolean",
+            "const": true
+          },
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "Future timestamp with explicit UTC offset."
+          }
+        },
+        "required": [
+          "template_id",
+          "inputs",
+          "asset_keys",
+          "formats",
+          "permission"
+        ],
+        "additionalProperties": false
+      },
+      "ContentId": {
+        "type": "object",
+        "properties": {
+          "content_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          }
+        },
+        "required": [
+          "content_id"
+        ],
+        "additionalProperties": false
+      },
+      "Content": {
+        "type": "object",
+        "properties": {
+          "content_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}(?:-[1-9][0-9]*)?$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "scheduled",
+              "submitted",
+              "posted",
+              "failed"
+            ]
+          },
+          "progress": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "writing",
+              "rendering",
+              "ready",
+              "failed"
+            ]
+          },
+          "videos": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "9:16",
+                "1:1",
+                "16:9"
+              ]
+            },
+            "additionalProperties": {
+              "type": "string",
+              "format": "uri-reference"
+            }
+          },
+          "captions": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "caption_long": {
+                "type": "string"
+              },
+              "caption_short": {
+                "type": "string",
+                "maxLength": 280
+              }
+            }
+          },
+          "schedule_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "post_results": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "FB",
+                "IG",
+                "TikTok",
+                "LinkedIn",
+                "X",
+                "Threads"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "posted",
+                    "failed",
+                    "submitted"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_id",
+          "status",
+          "progress",
+          "videos",
+          "captions",
+          "schedule_at",
+          "post_results"
+        ],
+        "additionalProperties": false
+      },
+      "Approve": {
+        "type": "object",
+        "properties": {
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "CreateCampaign": {
+        "type": "object",
+        "properties": {
+          "brief": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FB",
+                "IG",
+                "TikTok",
+                "LinkedIn",
+                "X",
+                "Threads"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 6,
+            "uniqueItems": true
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "permission": {
+            "type": "boolean",
+            "const": true
+          },
+          "rate": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "before-after",
+                "countdown",
+                "event-recap",
+                "promo-offer",
+                "showcase-tour",
+                "testimonial-quote",
+                "tips-explainer"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 7,
+            "uniqueItems": true
+          },
+          "inputs": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "before-after",
+                "countdown",
+                "event-recap",
+                "promo-offer",
+                "showcase-tour",
+                "testimonial-quote",
+                "tips-explainer"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          }
+        },
+        "required": [
+          "brief",
+          "platforms",
+          "start",
+          "end",
+          "permission"
+        ],
+        "additionalProperties": false
+      },
+      "Campaign": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "generating",
+              "complete"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignItem"
+            }
+          }
+        },
+        "required": [
+          "campaign_id",
+          "status",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "CampaignItem": {
+        "type": "object",
+        "properties": {
+          "content_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "template_id": {
+            "type": "string",
+            "enum": [
+              "before-after",
+              "countdown",
+              "event-recap",
+              "promo-offer",
+              "showcase-tour",
+              "testimonial-quote",
+              "tips-explainer"
+            ]
+          },
+          "angle": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "asset_keys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "uniqueItems": true
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schedule_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "platforms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "FB",
+                      "IG",
+                      "TikTok",
+                      "LinkedIn",
+                      "X",
+                      "Threads"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "schedule_at",
+                "platforms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "waiting",
+              "removed",
+              "queued",
+              "writing",
+              "rendering",
+              "ready",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "content_id",
+          "date",
+          "template_id",
+          "angle",
+          "inputs",
+          "asset_keys",
+          "deliveries",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "AcceptCampaign": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "minItems": 1,
+            "maxItems": 84,
+            "uniqueItems": true
+          },
+          "reviewed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "accepted",
+          "reviewed"
+        ],
+        "additionalProperties": false
+      },
+      "Callback": {
+        "type": "object",
+        "properties": {
+          "Post ID": {
+            "type": "string",
+            "pattern": "^A[0-9]{6}$"
+          },
+          "Posted At": {
+            "type": "string"
+          },
+          "Result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "Post ID"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Invalid request or workflow state.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid workspace bearer key.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource absent from this workspace.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Workspace request limit exceeded.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "const": 60
+            }
+          }
+        }
+      },
+      "WorkspaceFailure": {
+        "description": "Workspace operation failed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}
