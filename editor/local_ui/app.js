@@ -2109,6 +2109,7 @@ async function poll() {
   if (state.settings) {
     refreshRecentContent();
     refreshContentResult();
+    refreshQueue();
   }
   document.querySelectorAll(".transcription-progress").forEach(box=>box.refreshTranscription?.());
   renderJobs();
@@ -2133,6 +2134,7 @@ $("home").onclick = (e) => {
   go("home");
 };
 $("save").onclick = () => save();
+$("queue-nav").onclick = () => { if (state?.settings) go("content-queue"); };
 $("content-settings").onclick = () => go("settings");
 $("brand-profiles").onclick = () => {
   if (!state || screen === "brand-profile") return;
@@ -2172,6 +2174,7 @@ function loadScreenScript(src) {
       ]);
       $("brand-profiles").hidden = false;
       $("content-settings").hidden = !state.settings;
+      $("queue-nav").hidden = !state.queue_version;
     }
     render();
     requestAnimationFrame(animate);

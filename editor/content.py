@@ -166,6 +166,7 @@ class Content:
                     'One or more video formats failed to render.')
             with demo.lock:
                 item['progress'] = 'ready'
+                demo.post_queue.auto_schedule(item)
                 demo.save()
         except Exception as error:
             message = str(error) if isinstance(error, PlanError) else (
@@ -189,7 +190,8 @@ class Content:
                                         item['brand_snapshot'], item['inputs'], item['creative_plan'],
                                         revision=bool(previous), previous=previous)
             with demo.lock:
-                require(item['status'] == 'draft', 'This draft has already been approved.')
+                require(demo.state['content_items'].get(item['id']) is item and item['status'] == 'draft',
+                        'This draft has been deleted or approved.')
                 before = item['captions']
                 item['captions'] = updated
                 try:
@@ -201,6 +203,8 @@ class Content:
 
     def approve(self, payload):
         require(isinstance(payload, dict) and isinstance(payload.get('id'), str), 'Choose content.')
+        if 'schedule_at' in payload:
+            return self.demo.post_queue.change({**payload, 'approve': True}, 'schedule')
         with self.demo.lock:
             item = self.demo.state['content_items'].get(payload['id'])
             require(item and item['progress'] == 'ready' and item['status'] in ('draft', 'approved'),
