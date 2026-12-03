@@ -4,14 +4,14 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from .render import wrap
 
 
-def text_layer(text, width, height, top, font_path, style, destination):
+def text_layer(text, width, height, top, font_path, style, destination, *, max_height=.22):
     layer=Image.new('RGBA',(width,height))
     draw=ImageDraw.Draw(layer)
     size=max(10,int(min(width*.065,height*.045)*style.get('font_scale',1)))
     while True:
         face=ImageFont.truetype(str(font_path),size)
         lines=wrap(draw,text,face,width*.8)
-        if (len(lines)<=4 and len(lines)*size*1.4<=height*.22) or size<=10:
+        if (len(lines)<=4 and len(lines)*size*1.4<=height*max_height) or size<=10:
             break
         size-=1
     palette=style['palette'];preset=style.get('text_preset','label')

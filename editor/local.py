@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 
 from .module import render_preview
+from .director import Director
 from .timeline import compile_timeline, fonts, MODES, PALETTES
 from .template_recipes import load_recipes, public_recipe
 from .timeline_render import render_timeline
@@ -57,6 +58,7 @@ class Demo:
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.transcription_pool = ThreadPoolExecutor(max_workers=1)
+        self.director = Director(self)
         self.record = self.store.root / 'state.json'
         self.state = json.loads(self.record.read_text(encoding='utf-8')) if self.record.exists() else {'assets': [], 'jobs': []}
         self.state.setdefault('projects', {})

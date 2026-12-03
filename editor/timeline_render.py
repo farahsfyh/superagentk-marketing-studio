@@ -23,6 +23,7 @@ def render_timeline(timeline, store, root, quality='export'):
         width, height = round(width * factor / 2) * 2, round(height * factor / 2) * 2
     clips = sorted(timeline['tracks']['video'] + timeline['tracks']['image'], key=lambda c: c['start'])
     require(clips, 'Add media before rendering.')
+    photo_story = timeline.get('layout') == 'photo-story'
     normal = f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30,format=yuv420p'
     for index, clip in enumerate(clips):
         source = None if clip['kind']=='card' else store.path(clip.get('render_key', clip['key']))
@@ -34,7 +35,13 @@ def render_timeline(timeline, store, root, quality='export'):
             image_path = root / f'image-{index}.png'
             with Image.open(source) as image:
                 require(image.width * image.height <= 40_000_000, 'Use an image smaller than 40 megapixels.')
-                ImageOps.exif_transpose(image).convert('RGB').save(image_path)
+                image = ImageOps.exif_transpose(image).convert('RGB')
+                if photo_story:
+                    photo = ImageOps.contain(image, (round(width * .9), round(height * .4)),
+                                             Image.Resampling.LANCZOS)
+                    image = Image.new('RGB', (width, height), timeline['style']['palette']['background'])
+                    image.paste(photo, ((width - photo.width) // 2, round(height * .33 - photo.height / 2)))
+                image.save(image_path)
             args = ['-loop', '1', '-framerate', '30', '-i', str(image_path)]
         else:
             args = ['-ss', str(clip['in']), '-t', str(clip['out'] - clip['in']), '-i', str(source)]
@@ -43,7 +50,7 @@ def render_timeline(timeline, store, root, quality='export'):
         video_filter = normal
         if clip.get('interview'):
             video_filter=f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}:(in_w-out_w)*{clip.get("focus_x",.5)}:(in_h-out_h)*{clip.get("focus_y",.42)},setsar=1,fps=30,format=yuv420p'
-        if 'zoom' in clip['effects']:
+        if 'zoom' in clip['effects'] and not photo_story:
             video_filter += f",zoompan=z='1+0.08*on/{max(1,clip['duration']*30)}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30"
         if 'warm' in clip['effects']:
             video_filter += ',colorbalance=rs=.05:bs=-.04'
@@ -90,6 +97,7 @@ def finish_timeline(timeline, store, root, width=None, height=None):
     style = timeline['style']
     font = fonts().get(style['font'], {}).get('path') or store.path(style['font'])
     args, filters, current = ['-i', 'assembled.mp4'], [], '0:v'
+    photo_story = timeline.get('layout') == 'photo-story'
     overlays = list(timeline['tracks']['text'])
     for clip in clips:
         if clip['caption']:
@@ -112,7 +120,14 @@ def finish_timeline(timeline, store, root, width=None, height=None):
             overlay_style['highlight_color']=style.get('caption_highlight',style['palette']['accent'])
         if position=='footer':overlay_style['font_scale']=.65
         png=root/f'text-{index}.png'
-        text_layer(overlay['text'],width,height,top,overlay_font,overlay_style,png)
+        if photo_story and position in ('story-headline', 'story-subline'):
+            top = .56 if position == 'story-headline' else .68
+            overlay_style['highlight_word'] = overlay.get('highlight', '')
+            if position == 'story-subline':
+                overlay_style['font_scale'] *= .72
+            text_layer(overlay['text'], width, height, top, overlay_font, overlay_style, png, max_height=.10)
+        else:
+            text_layer(overlay['text'],width,height,top,overlay_font,overlay_style,png)
         args += ['-i', png.name]
         output = f'overlay{index}'
         filters.append(f"[{current}][{index}:v]overlay=enable='gte(t,{overlay['start']})*lt(t,{overlay['end']})'[{output}]")
@@ -122,7 +137,7 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         logo = root / 'logo.png'
         with Image.open(store.path(style['logo'])) as image:
             image=image.convert('RGBA')
-            image.thumbnail((max(1,int(width*style.get('logo_size',.16))),max(1,int(height*.16))),Image.Resampling.LANCZOS)
+            image.thumbnail((max(1,int(width*style.get('logo_size',.16))),max(1,int(height * (.075 if photo_story else .16)))),Image.Resampling.LANCZOS)
             opacity=style.get('logo_opacity',1)
             image.putalpha(image.getchannel('A').point(lambda a:round(a*opacity)))
             image.save(logo)
