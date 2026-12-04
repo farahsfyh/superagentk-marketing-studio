@@ -31,6 +31,12 @@ output; Windows Chinese sans is detected, and Linux operators can install Noto
 Sans CJK. The full setup guide is [editor/LOCAL_DEMO.md](editor/LOCAL_DEMO.md).
 The retired Streamlit entrypoint displays a notice and stops.
 
+The **Before and after** starter uses the bundled transformation-reel skill for
+a fixed 15.6-second reveal, comparison slider and original beat-matched music.
+Upload matching views in Before/After order and give a short description of the
+change. Client renders support all four formats, including 4:5. See the
+[template notes](editor/LOCAL_DEMO.md#before-and-after-transformation-reel).
+
 ## Create and schedule content
 
 1. Fill in **Brand profile** with the business facts, languages, style and photo

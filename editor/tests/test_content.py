@@ -117,7 +117,7 @@ class ContentWorkflowTest(unittest.TestCase):
         recipe['photos']['preferred_tags'] = ['product']
         self.assertEqual(self.demo.content.library_selection(self.workspace, recipe), self.keys[1:3])
         for data in (self.initial(permission=False), self.initial(asset_keys=[self.keys[0]] * 3),
-                     self.initial(formats=['4:5']), self.initial(template='promo-offer')):
+                     self.initial(formats=['2:3']), self.initial(template='promo-offer')):
             with self.assertRaises(PlanError):
                 self.demo.content.request(data)
 

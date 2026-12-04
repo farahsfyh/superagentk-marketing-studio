@@ -67,7 +67,7 @@ function contentGallery() {
     } else card.append(templateCover(template));
     const body = el("div", undefined, "card-body");
     const heading = el("div", undefined, "template-card-heading");
-    append(heading, el("h3", template.name), el("span", template.duration + "s", "template-duration"));
+    append(heading, el("h3", template.name), el("span", Number(template.duration.toFixed(1)) + "s", "template-duration"));
     append(body, heading, el("p", template.description));
     const choose = button("Use template", () => pickContentTemplate(template), "template-use");
     choose.setAttribute("aria-label", "Use " + template.name);
@@ -234,7 +234,8 @@ function contentDetails() {
     const isChange = recipe.id === "before-after" && field.id === "change";
     const control = labeledControl(isChange ? "Describe the difference between your before and after photos" : field.label, input);
     if (isChange) {
-      const help = el("small", "Tell us what improved or changed. For example: ‘We redesigned the packaging with a new logo and colours.’ This helps write your video text and caption. Your first photo is Before; your second is After.");
+      input.maxLength = 72;
+      const help = el("small", "Summarise the change in up to 8 words (24 Chinese characters). Example: ‘New logo and brighter packaging colours.’ Your first photo is Before; your second is After. Use matching angles and framing so the reveal lines up. This template creates a 15.6-second reveal with comparison slider and music.");
       help.id = "before-after-change-help";
       input.setAttribute("aria-describedby", help.id);
       control.append(help);
@@ -332,7 +333,7 @@ function contentFormats() {
   const draft = creation;
   append(app, heading("3. Choose formats", draft.template.name), button("Back to photos", () => go("content-details"), "quiet"));
   const form = el("form", undefined, "content-form");
-  for (const [ratio, label] of [["9:16", "Vertical (9:16)"], ["1:1", "Square (1:1)"], ["16:9", "Landscape (16:9)"]]) {
+  for (const [ratio, label] of [["9:16", "Vertical (9:16)"], ["4:5", "Portrait (4:5)"], ["1:1", "Square (1:1)"], ["16:9", "Landscape (16:9)"]]) {
     if (!draft.template.formats.includes(ratio)) continue;
     contentCheck(form, label, draft.formats.includes(ratio), checked => {
       draft.formats = checked ? [...draft.formats, ratio] : draft.formats.filter(value => value !== ratio);

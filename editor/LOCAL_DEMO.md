@@ -4,6 +4,7 @@ Run from the repository root:
 
 ```powershell
 python -m pip install Pillow "qrcode>=8.2,<9"
+python -m pip install -r editor/reel-requirements.txt
 python -m editor.local --ffmpeg C:/tools/ffmpeg.exe --ffprobe C:/tools/ffprobe.exe
 ```
 
@@ -272,3 +273,13 @@ run IDs, notifications, and photo-use history to the local state. Existing
 drafts, approvals and schedules are preserved. Interrupted items use the
 existing failed-on-restart status. Waiting campaign items remain eligible and
 the same campaign or weekly run cannot create duplicate posts on restart.
+
+## Before and after transformation reel
+
+This starter template automatically uses the server-side [before-after-reel skill](../skills/before-after-reel/SKILL.md), not the generic slideshow renderer. Install `editor/reel-requirements.txt`. Inter is bundled under its SIL Open Font License; explicit brand fonts and installed CJK fonts remain supported.
+
+Upload two aligned views of the same subject, Before first and After second. Matching aspect ratios are required; different source resolutions are rescaled without changing proportions. Describe the change in at most eight words (24 Chinese characters). The edit is fixed at 469 frames / 15.63 seconds: before, light-sweep reveal, after, comparison slider, optional side-by-side when it fits, and end card. Shorter revisions are rejected rather than silently dropping the beat structure. Supported sizes are 9:16, 4:5, 1:1 and 16:9.
+
+Client footage uses solid background padding and the full image as the subject box. It never extends pixels over people. Generic hooks and the supplied change/CTA are used; feature-point callouts are omitted because no client-confirmed coordinates are available. The example's product claims and callout locations are never reused for another business. The original procedural score is generated locally, synchronised at 96 BPM and normalised to -14 LUFS / -1.5 dBTP. No paid service or voiceover is involved.
+
+The supplied Kopi Ria example may use its reviewed subject box and plain-background extension. Render its contact sheet first, then its 16:9 sample with the skill CLI. Keep client examples outside Git and install the sample MP4/JPG pair with `--template-previews`. Generated timeline payloads add a versioned `before_after_reel` field; existing saved content and media are untouched and require no state migration.
