@@ -3,6 +3,8 @@ import secrets
 import unittest
 from unittest.mock import patch
 
+EDITOR_SCRIPT = "from editor.app import main\nmain()\n"
+
 try:
     from streamlit.testing.v1 import AppTest
 except ImportError:
@@ -16,7 +18,7 @@ class EditorUITests(unittest.TestCase):
         from pathlib import Path
         entrypoint = str(Path(__file__).resolve().parents[2] / "SuperAgentK Streamlit GitHub files/streamlit_app.py")
         with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", return_value={key: "" for key in REQUIRED}):
-            app = AppTest.from_file(entrypoint, default_timeout=30).run()
+            app = AppTest.from_string(EDITOR_SCRIPT, default_timeout=30).run()
             self.assertFalse(app.exception)
             self.assertEqual(app.title[0].value, "Set up Video Editor")
 
@@ -31,7 +33,7 @@ class EditorUITests(unittest.TestCase):
                   "GOOGLE_DRIVE_FOLDER_ID": "12345678900", "GOOGLE_DRIVE_OAUTH": {"configured": True}}
         entrypoint = str(Path(__file__).resolve().parents[2] / "SuperAgentK Streamlit GitHub files/streamlit_app.py")
         with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", return_value=config), patch("editor.app.EditorSession", return_value=session):
-            app = AppTest.from_file(entrypoint, default_timeout=30).run()
+            app = AppTest.from_string(EDITOR_SCRIPT, default_timeout=30).run()
             self.assertEqual(app.title[0].value, "Footage and style files")
             self.assertFalse(app.exception)
             for page in ("Build the edit", "Library", "Usage"):
@@ -63,7 +65,7 @@ class GoogleConnectUITests(unittest.TestCase):
         self.broker.begin = lambda settings: self.begin(settings, self.factory)
         session = EditorSession({"EDITOR_WORKSPACE_ID": "test"}, MemoryDrive())
         with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", side_effect=lambda: dict(self.config)), patch("editor.app.oauth_broker", return_value=self.broker), patch("editor.app.EditorSession", return_value=session):
-            app = AppTest.from_file(self.entrypoint, default_timeout=30).run()
+            app = AppTest.from_string(EDITOR_SCRIPT, default_timeout=30).run()
             self.assertEqual(app.title[0].value, "Connect Google Drive")
             self.assertFalse(app.exception)
             state = next(iter(self.broker.pending))
@@ -80,7 +82,7 @@ class GoogleConnectUITests(unittest.TestCase):
         self.broker.begin = lambda settings: self.begin(settings, self.factory)
         state, _ = self.broker.begin(self.config)
         with patch.dict(os.environ, {"EDITOR_UI_ENABLED": "true"}), patch("editor.app.settings", side_effect=lambda: dict(self.config)), patch("editor.app.oauth_broker", return_value=self.broker):
-            app = AppTest.from_file(self.entrypoint, default_timeout=30)
+            app = AppTest.from_string(EDITOR_SCRIPT, default_timeout=30)
             app.query_params["state"] = state
             app.query_params["code"] = secrets.token_urlsafe(16)
             app.run()
@@ -88,3 +90,17 @@ class GoogleConnectUITests(unittest.TestCase):
             self.assertTrue(app.success)
             self.assertNotIn("code", app.query_params)
             self.assertIsNotNone(self.broker.take(state, self.config))
+
+
+@unittest.skipUnless(AppTest, "Install Streamlit to run the entrypoint check.")
+class RetiredEntrypointTests(unittest.TestCase):
+    def test_retired_preview_stops_before_connecting_services(self):
+        from pathlib import Path
+        entrypoint=str(Path(__file__).resolve().parents[2]/"SuperAgentK Streamlit GitHub files/streamlit_app.py")
+        with patch("editor.app.settings") as settings, patch("editor.app.EditorSession") as session:
+            app=AppTest.from_file(entrypoint,default_timeout=30).run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("retired" in item.value.lower() for item in app.info))
+        self.assertTrue(any("python -m editor.local" in item.value for item in app.code))
+        settings.assert_not_called()
+        session.assert_not_called()
