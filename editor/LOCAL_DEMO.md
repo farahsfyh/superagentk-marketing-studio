@@ -1,4 +1,4 @@
-# Local Content Autopilot
+# Brand Video Studio - local app
 
 Run from the repository root:
 
