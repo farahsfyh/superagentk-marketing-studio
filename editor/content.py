@@ -100,6 +100,9 @@ class Content:
             if recipe['id'] == 'event-recap':
                 from .recap_reel import validate_inputs
                 validate_inputs(inputs)
+            if recipe['id'] == 'promo-offer':
+                from .promo_reel import validate_inputs
+                validate_inputs(inputs,next(iter(brand.get('languages',[])),'en'))
             require(all(not value or text(value, 500) for value in inputs.values()),
                     'Keep each input to one line of 500 characters or fewer.')
             assets = {asset['key']: asset for asset in demo.state['assets']}
@@ -160,6 +163,7 @@ class Content:
                 'before-after': ('before-after-score-v1', 'Before and after · original 96 BPM score'),
                 'countdown': ('countdown-score-v1', 'Countdown · original 100 BPM score'),
                 'event-recap': ('recap-score-v1', 'Event recap · original 120 BPM score'),
+                'promo-offer': ('promo-score-v1', 'Promo offer · original 120 BPM score'),
             }
             with demo.lock:
                 history = demo.state['last_content_music']
