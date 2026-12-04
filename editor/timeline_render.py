@@ -19,6 +19,9 @@ def render_timeline(timeline, store, root, quality='export'):
     if timeline.get('before_after_reel'):
         from .before_after_reel import render
         return render(timeline, store, root, quality)
+    if timeline.get('countdown_reel'):
+        from .countdown_reel import render
+        return render(timeline, store, root, quality)
     width, height = timeline['width'], timeline['height']
     require((width, height) in FORMATS.values(), 'Unsupported export dimensions.')
     if quality == 'preview':
@@ -168,7 +171,7 @@ def finish_timeline(timeline, store, root, width=None, height=None):
         current = 'branded'
         index += 1
     accent = style['palette']['accent'].replace('#', '0x')
-    if not timeline.get('before_after_reel'):
+    if not (timeline.get('before_after_reel') or timeline.get('countdown_reel')):
         filters += [f'color=c={accent}:s={width}x{max(4,height//128)}:r=30:d={timeline["duration"]}[progress]',
                     f'[{current}][progress]overlay=x=\'-w+w*t/{timeline["duration"]}\':y=H-h[withprogress]']
         current = 'withprogress'
@@ -189,7 +192,7 @@ def finish_timeline(timeline, store, root, width=None, height=None):
             filters += [f'[{audio}][music]amix=inputs=2:duration=first:normalize=0[mixed]']
         audio = 'mixed'
     if timeline.get('interview') or timeline.get('normalize_audio'):
-        target_tp = '-1.5' if timeline.get('before_after_reel') else '-1'
+        target_tp = '-1.5' if timeline.get('before_after_reel') or timeline.get('countdown_reel') else '-1'
         # Analyse the exact mixed stream, then apply the measured second pass.
         measure = filters[audio_start:] + [f'[{audio}]loudnorm=I=-14:TP={target_tp}:LRA=11:print_format=json[measure]']
         analysis = run([os.environ.get('FFMPEG', 'ffmpeg'), '-hide_banner', '-nostdin', '-loglevel', 'info',

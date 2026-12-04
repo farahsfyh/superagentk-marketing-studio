@@ -49,3 +49,5 @@ SuperAgentK's marketing mini app. An SME gives its business context and photos *
 - Run `python -m unittest discover -s editor/tests` with the editor dependencies and media tools available. Task 0 maps existing behavior. The full Mock-to-post gate requires the upcoming generation and posting features.
 
 - Every new starter `before-after` generation and revision uses the server-side `skills/before-after-reel/SKILL.md` compositor via `editor.before_after_reel`. Preserve its beat edit and client-specific facts; never copy Kopi Ria example text/coordinates into client renders. See `editor/LOCAL_DEMO.md` for adaptation rules.
+
+- Every new starter `countdown` generation and revision uses `skills/countdown-reel/SKILL.md` through `editor.countdown_reel`. Keep the selected calendar date and client photo order, the fixed 15-second edit and original 100 BPM score. Never import Pilates example copy or people coordinates into another client job.

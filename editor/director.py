@@ -112,7 +112,7 @@ def validate_creative(plan, template, keys, language, copy):
                 f'Include exactly the schema fields for scene {index}.')
         key = scene['asset_key']
         require(isinstance(key, str) and key in keys and key not in seen, f'Invalid photo in scene {index}.')
-        if template['id'] in ('showcase-tour', 'before-after'):
+        if template['id'] in ('showcase-tour', 'before-after', 'countdown'):
             require(key == keys[index - 1], 'Keep the supplied photo order.')
         seen.add(key)
         start, end = frame(scene['in']), frame(scene['out'])
@@ -178,6 +178,9 @@ def compile_story(plan, template, assets, brand, format, inputs=None):
     if template['id'] == 'before-after':
         from .before_after_reel import recipe_config
         timeline['before_after_reel'] = recipe_config(plan, brand, inputs or {})
+    if template['id'] == 'countdown':
+        from .countdown_reel import recipe_config
+        timeline['countdown_reel'] = recipe_config(plan, brand, inputs or {})
     return timeline
 
 
@@ -247,8 +250,9 @@ class Director:
         # Validate required inputs and photo count before a provider can be called.
         fill_prompt(template, brand, inputs, [{}] * len(asset_keys))
         inputs = {field['id']: inputs.get(field['id'], '').strip() for field in template['inputs']}
-        if template_id == 'before-after' and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
-            raise PlanError('Before and after uses a fixed 15.6-second beat edit. Choose another template for shorter cuts.')
+        if template_id in ('before-after', 'countdown') and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
+            name, seconds = ('Before and after', '15.6') if template_id == 'before-after' else ('Countdown', '15')
+            raise PlanError(f'{name} uses a fixed {seconds}-second beat edit. Choose another template for shorter cuts.')
         require(all(not value or text(value, 500) for value in inputs.values()),
                 'Keep each input to one line of 500 characters or fewer.')
         by_key = {asset['key']: asset for asset in assets}
@@ -268,6 +272,9 @@ class Director:
         if template_id == 'before-after':
             from .before_after_reel import validate_change
             validate_change(inputs, language)
+        if template_id == 'countdown':
+            from .countdown_reel import validate_inputs
+            validate_inputs(inputs, language)
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
         if previous:
             template = dict(template)
@@ -276,12 +283,13 @@ class Director:
                 template['duration_range'] = {'min': original_duration, 'max': original_duration}
             fallback, price_first = revision_defaults(
                 template, brand, inputs, previous, change, language, copy, fallback)
-            if template_id == 'before-after':
+            if template_id in ('before-after', 'countdown'):
                 # Regenerating an older slideshow must adopt the new fixed skill edit.
-                template['duration_range'] = {'min': 469 / 30, 'max': 469 / 30}
+                frames = 469 if template_id == 'before-after' else 450
+                template['duration_range'] = {'min': frames / 30, 'max': frames / 30}
                 for index, scene in enumerate(fallback['scenes']):
-                    scene['in'] = round(index * 469 / len(fallback['scenes'])) / 30
-                    scene['out'] = round((index + 1) * 469 / len(fallback['scenes'])) / 30
+                    scene['in'] = round(index * frames / len(fallback['scenes'])) / 30
+                    scene['out'] = round((index + 1) * frames / len(fallback['scenes'])) / 30
             validate_creative(fallback, template, asset_keys, language, copy)
         self.state.initialize()
         text_selection = Selection.from_env('TEXT')

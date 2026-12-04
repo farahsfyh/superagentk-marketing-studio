@@ -206,7 +206,7 @@ function appendTemplateField(parent, recipe, field, input) {
     group.append(note);
   }
   if (descriptions.length) input.setAttribute("aria-describedby", descriptions.join(" "));
-  input.maxLength = recipe.id === "before-after" && field.id === "change" ? 72 : 500;
+  input.maxLength = (recipe.id === "before-after" && field.id === "change") || (recipe.id === "countdown" && field.id === "event") ? 72 : 500;
   parent.append(group);
   return input;
 }
