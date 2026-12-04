@@ -1,3 +1,51 @@
+/* Optional Streamlit review transport. The standalone app continues to use HTTP. */
+(() => {
+  if (window.parent === window || !location.pathname.startsWith('/component/')) return;
+  const nativeFetch = window.fetch.bind(window);
+  const queue = [];
+  let pending = null, ready = false, media = {}, fonts = {};
+  const send = (type, payload = {}) => parent.postMessage({isStreamlitMessage:true,type,...payload}, '*');
+  const next = () => {
+    if (!ready || pending || !queue.length) return;
+    pending = queue.shift();
+    send('streamlit:setComponentValue', {dataType:'json',value:pending.request});
+  };
+  window.brandStudioHost = {
+    mediaURL:key => media[key] || '', fontURL:id => fonts[id] || '',
+  };
+  window.fetch = async (input, options = {}) => {
+    const path = typeof input === 'string' ? input : input.url;
+    if (!path.startsWith('/api/')) return nativeFetch(input,options);
+    const body = options.body;
+    let encoded = null;
+    if (body != null) {
+      const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : new TextEncoder().encode(body);
+      if (bytes.length > 20*1024*1024) return new Response(JSON.stringify({error:'For this review preview, upload files below 20 MB.'}),{status:413});
+      const parts=[];
+      for(let i=0;i<bytes.length;i+=32768) parts.push(String.fromCharCode(...bytes.subarray(i,i+32768)));
+      encoded=btoa(parts.join(''));
+    }
+    return new Promise((resolve,reject) => {
+      queue.push({request:{id:crypto.randomUUID(),path,method:options.method||'GET',body:encoded,headers:{'Content-Type':new Headers(options.headers).get('Content-Type')||'application/octet-stream'}},resolve,reject});
+      next();
+    });
+  };
+  addEventListener('message',event => {
+    if(event.source!==parent || event.data?.type!=='streamlit:render') return;
+    const args=event.data.args||{};
+    media=args.media||{};fonts=args.fonts||{};ready=true;
+    const response=args.response;
+    if(pending && response?.id===pending.request.id) {
+      const current=pending;pending=null;
+      current.resolve(new Response(JSON.stringify(response.body),{status:response.status,headers:{'Content-Type':'application/json'}}));
+    }
+    next();
+  });
+  // Keep scrolling inside the studio, so navigation and form focus stay predictable.
+  addEventListener('DOMContentLoaded',()=>send('streamlit:setFrameHeight',{height:900}));
+  send('streamlit:componentReady',{apiVersion:1});
+})();
+
 const $ = (id) => document.getElementById(id);
 const app = $("app");
 // Async screens and conditional fields share the same required-field treatment.
@@ -53,7 +101,7 @@ let uploadReport = null,
 const cache = new Map(),
   fontCache = new Set();
 let musicPlayer = null;
-const mediaURL = (key) => "/media/" + key;
+const mediaURL = (key) => window.brandStudioHost ? window.brandStudioHost.mediaURL(key) : "/media/" + key;
 function el(tag, text, cls) {
   const n = document.createElement(tag);
   if (text !== undefined) n.textContent = text;
@@ -1650,7 +1698,7 @@ function loadFont(id) {
   if (fontCache.has(id)) return;
   fontCache.add(id);
   const url = catalog.fonts.some((f) => f.id === id)
-    ? "/fonts/" + id
+    ? (window.brandStudioHost ? window.brandStudioHost.fontURL(id) : "/fonts/" + id)
     : mediaURL(id);
   const face = new FontFace(fontFamily(id), `url("${url}")`);
   face
@@ -2231,7 +2279,7 @@ let profileOnboarding = false;
 function loadScreenScript(src) {
   return new Promise((resolve, reject) => {
     const script = el("script");
-    script.src = src;
+    script.src = window.brandStudioHost ? new URL(src.replace(/^\//, ""), document.baseURI).href : src;
     script.onload = resolve;
     script.onerror = () => reject(Error("Could not load " + src));
     document.head.append(script);

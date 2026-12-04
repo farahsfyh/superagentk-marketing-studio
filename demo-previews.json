@@ -1,0 +1,13 @@
+{
+  "url": "https://github.com/farahsfyh/superagentk-marketing-studio/releases/download/boss-review-v1/review-previews.zip",
+  "sha256": "1ae4b10ad1b74bbf28bcdc9788cf7505dee4942120cfce31e9334810907b759d",
+  "templates": [
+    "before-after",
+    "countdown",
+    "event-recap",
+    "promo-offer",
+    "showcase-tour",
+    "testimonial-quote",
+    "tips-explainer"
+  ]
+}
