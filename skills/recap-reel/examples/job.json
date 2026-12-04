@@ -1,0 +1,11 @@
+{
+  "output": "recap_16x9.mp4",
+  "safe_media": true,
+  "brand": {"name": "", "url": ""},
+  "media": [{"file": "photo-1.jpg", "safe_fit": true}, {"file": "clip-2.mp4", "safe_fit": true, "trim": [0, 4]}],
+  "scenes": [
+    {"type": "title", "media": [0], "headline": "Your supplied event name", "beats": 10},
+    {"type": "full", "media": [1], "caption": "Your supplied highlight", "beats": 10},
+    {"type": "end", "headline": "Your supplied next action", "beats": 10}
+  ]
+}

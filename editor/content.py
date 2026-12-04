@@ -97,12 +97,15 @@ class Content:
             if recipe['id'] == 'countdown':
                 from .countdown_reel import validate_inputs
                 validate_inputs(inputs, next(iter(brand.get('languages', [])), 'en'))
+            if recipe['id'] == 'event-recap':
+                from .recap_reel import validate_inputs
+                validate_inputs(inputs)
             require(all(not value or text(value, 500) for value in inputs.values()),
                     'Keep each input to one line of 500 characters or fewer.')
             assets = {asset['key']: asset for asset in demo.state['assets']}
             for key in keys:
                 asset = assets.get(key, {})
-                require(asset.get('kind') == 'image' and not asset.get('unavailable')
+                require(asset.get('kind') in recipe['media'] and not asset.get('unavailable')
                         and demo.store.path(key).is_file(), 'Choose available uploaded photos.')
             if recipe['id'] == 'before-after':
                 from .before_after_reel import validate_pair
@@ -153,15 +156,20 @@ class Content:
             workspace = item['workspace_id']
             copy = captions.generate(demo.director.state, workspace, recipe, brand, item['inputs'], plan,
                                      strict_cap=bool(item.get('campaign')))
+            scores = {
+                'before-after': ('before-after-score-v1', 'Before and after · original 96 BPM score'),
+                'countdown': ('countdown-score-v1', 'Countdown · original 100 BPM score'),
+                'event-recap': ('recap-score-v1', 'Event recap · original 120 BPM score'),
+            }
             with demo.lock:
                 history = demo.state['last_content_music']
-                track = ({'file': 'before-after-score-v1', 'name': 'Before and after · original 96 BPM score',
-                          'mood': plan['music_mood'], 'license': 'Procedurally synthesised by the supplied skill'}
-                         if recipe['id'] == 'before-after' else
-                         {'file': 'countdown-score-v1', 'name': 'Countdown · original 100 BPM score',
-                          'mood': plan['music_mood'], 'license': 'Procedurally synthesised by the supplied skill'}
-                         if recipe['id'] == 'countdown' else music.choose(plan['music_mood'], history.get(workspace)))
-            music_key = None if recipe['id'] in ('before-after', 'countdown') else music.install(demo.store, track)
+                if recipe['id'] in scores:
+                    file, name = scores[recipe['id']]
+                    track = {'file': file, 'name': name, 'mood': plan['music_mood'],
+                             'license': 'Procedurally synthesised by the supplied skill'}
+                else:
+                    track = music.choose(plan['music_mood'], history.get(workspace))
+            music_key = None if recipe['id'] in scores else music.install(demo.store, track)
             voice = None
             if recipe['voiceover']:
                 intro, outro = story_bookends(plan, brand.get('contact', {}).get('website', ''))
