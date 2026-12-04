@@ -107,6 +107,9 @@ class Content:
                 from .testimonial_reel import validate_inputs
                 quotes=validate_inputs(inputs)
                 require(len(keys)<=len(quotes),'Choose one photo per quote, or fewer photos to reuse in order.')
+            if recipe['id']=='tips-explainer':
+                from .tips_reel import validate_inputs
+                validate_inputs(inputs)
             require(all(not value or text(value, 500) for value in inputs.values()),
                     'Keep each input to one line of 500 characters or fewer.')
             assets = {asset['key']: asset for asset in demo.state['assets']}
@@ -160,8 +163,14 @@ class Content:
             generation = primary.pop('generation')
             timelines = [primary]
             timelines.extend(compile_story(plan, recipe, assets, brand, ratio, item['inputs']) for ratio in remaining)
+            caption_context=item['inputs']
+            if recipe['id']=='tips-explainer':
+                from .tips_reel import caption_inputs
+                from copy import deepcopy
+                for timeline in timelines:timeline['tips_reel']=deepcopy(primary['tips_reel'])
+                caption_context=caption_inputs(item['inputs'],primary['tips_reel'])
             workspace = item['workspace_id']
-            copy = captions.generate(demo.director.state, workspace, recipe, brand, item['inputs'], plan,
+            copy = captions.generate(demo.director.state, workspace, recipe, brand, caption_context, plan,
                                      strict_cap=bool(item.get('campaign')))
             scores = {
                 'before-after': ('before-after-score-v1', 'Before and after · original 96 BPM score'),
@@ -170,6 +179,7 @@ class Content:
                 'promo-offer': ('promo-score-v1', 'Promo offer · original 120 BPM score'),
                 'showcase-tour': ('showcase-score-v1', 'Showcase tour · original 96 BPM score'),
                 'testimonial-quote': ('testimonial-score-v1', 'Testimonials · original 96 BPM score'),
+                'tips-explainer': ('tips-score-v1', 'Three tips · original 120 BPM score'),
             }
             with demo.lock:
                 history = demo.state['last_content_music']
@@ -245,8 +255,13 @@ class Content:
                 recipe = next((r for r in load_recipes() if r['id'] == item['template']), None)
                 require(recipe, 'This template is no longer available.')
                 previous = item['captions'].get('caption_long', '').partition('\n')[0]
+            caption_context=item['inputs']
+            if item['template']=='tips-explainer':
+                from .tips_reel import caption_inputs
+                job=next((j for j in demo.state['jobs'] if j['id'] in item['render_job_ids'].values() and j.get('timeline',{}).get('tips_reel')),None)
+                if job:caption_context=caption_inputs(item['inputs'],job['timeline']['tips_reel'])
             updated = captions.generate(demo.director.state, item['workspace_id'], recipe,
-                                        item['brand_snapshot'], item['inputs'], item['creative_plan'],
+                                        item['brand_snapshot'], caption_context, item['creative_plan'],
                                         revision=bool(previous), previous=previous)
             with demo.lock:
                 require(demo.state['content_items'].get(item['id']) is item and item['status'] == 'draft',

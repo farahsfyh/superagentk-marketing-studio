@@ -1,0 +1,35 @@
+{
+  "topic": "Your specific topic",
+  "brand_profile": {},
+  "photos": [
+    {
+      "file": "photo-1.jpg"
+    }
+  ],
+  "hook": {
+    "question": "Ready to give it a go?",
+    "kicker": "Three quick tips",
+    "title": "Your specific topic"
+  },
+  "tips": [
+    {
+      "headline": "Choose one clear goal",
+      "note": "Keep the first step manageable.",
+      "arrow": false
+    },
+    {
+      "headline": "Try a small step",
+      "note": "Practise before scaling up.",
+      "arrow": false
+    },
+    {
+      "headline": "Review what worked",
+      "note": "Adjust your next attempt.",
+      "arrow": false
+    }
+  ],
+  "outro": {
+    "words": "Plan. Try. Learn."
+  },
+  "safe_fit": true
+}

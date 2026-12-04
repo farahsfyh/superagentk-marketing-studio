@@ -112,7 +112,7 @@ def validate_creative(plan, template, keys, language, copy):
                 f'Include exactly the schema fields for scene {index}.')
         key = scene['asset_key']
         require(isinstance(key, str) and key in keys and key not in seen, f'Invalid photo in scene {index}.')
-        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap', 'promo-offer', 'testimonial-quote'):
+        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap', 'promo-offer', 'testimonial-quote', 'tips-explainer'):
             require(key == keys[index - 1], 'Keep the supplied photo order.')
         seen.add(key)
         start, end = frame(scene['in']), frame(scene['out'])
@@ -197,6 +197,9 @@ def compile_story(plan, template, assets, brand, format, inputs=None):
     if template['id']=='testimonial-quote':
         from .testimonial_reel import recipe_config
         timeline['testimonial_reel']=recipe_config(plan,brand,inputs or {})
+    if template['id']=='tips-explainer':
+        from .tips_reel import recipe_config
+        timeline['tips_reel']=recipe_config(plan,brand,inputs or {})
     return timeline
 
 
@@ -304,6 +307,10 @@ class Director:
             require(not re.search(r'\b(shorter|shorten|briefer|translate|translation)\b|pendek|缩短|更短|翻译',change.casefold()),'Quotes stay verbatim and need their full reading time. Supply a shorter genuine quote to make a shorter video.')
             duration=round(sum(s[2] for s in segments(inputs))*30)/30
             template=dict(template,duration=duration,duration_range={'min':duration,'max':duration})
+        if template_id=='tips-explainer':
+            from .tips_reel import validate_inputs
+            validate_inputs(inputs)
+            require(not re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短',change.casefold()),'Three tips uses a fixed 25-second beat edit.')
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
         if previous:
             template = dict(template)
@@ -319,7 +326,7 @@ class Director:
                 for index, scene in enumerate(fallback['scenes']):
                     scene['in'] = round(index * frames / len(fallback['scenes'])) / 30
                     scene['out'] = round((index + 1) * frames / len(fallback['scenes'])) / 30
-            if template_id not in ('showcase-tour','testimonial-quote'): validate_creative(fallback, template, asset_keys, language, copy)
+            if template_id not in ('showcase-tour','testimonial-quote','tips-explainer'): validate_creative(fallback, template, asset_keys, language, copy)
         if template_id == 'showcase-tour':
             from .showcase_reel import seconds_per_photo
             shorter=bool(re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短',change.casefold()))
@@ -337,6 +344,13 @@ class Director:
             for i,scene in enumerate(fallback['scenes']):
                 scene['in']=round(i*duration*30/len(asset_keys))/30
                 scene['out']=round((i+1)*duration*30/len(asset_keys))/30
+            if previous and not change and fallback==previous:
+                fallback['title']=next(label for label in LOCAL_COPY[language][:2] if label!=fallback['title'])
+        if template_id=='tips-explainer':
+            template=dict(template,duration_range={'min':25,'max':25})
+            for i,scene in enumerate(fallback['scenes']):
+                scene['in']=round(i*750/len(asset_keys))/30
+                scene['out']=round((i+1)*750/len(asset_keys))/30
             if previous and not change and fallback==previous:
                 fallback['title']=next(label for label in LOCAL_COPY[language][:2] if label!=fallback['title'])
         self.state.initialize()
@@ -400,6 +414,10 @@ class Director:
             plan = fallback
             validate(plan)
         timeline = compile_story(plan, template, assets, brand, format, inputs)
+        if template_id=='tips-explainer':
+            from .tips_reel import generate_copy,recipe_config
+            creative=generate_copy(self.state,workspace_id,brand,inputs,language,strict_cap=strict_cap,change=change)
+            timeline['tips_reel']=recipe_config(plan,brand,inputs,creative)
         timeline['creative_plan'] = plan
         timeline['generation'] = {'source': text_selection.provider if accepted else 'rule-based',
                                   'text_attempts': attempts, 'vision': vision}

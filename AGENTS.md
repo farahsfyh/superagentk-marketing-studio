@@ -59,3 +59,5 @@ SuperAgentK's marketing mini app. An SME gives its business context and photos *
 - Every new starter `showcase-tour` generation/revision uses `skills/showcase-reel/SKILL.md` through `editor.showcase_reel`. Keep selected photo order, one main scene per photo, full-image fitting and only actual client CTA/contact. Never import car-detailing sample claims or crop coordinates.
 
 - Every starter `testimonial-quote` generation/revision uses `skills/testimonial-reel/SKILL.md` via `editor.testimonial_reel`. Preserve full original quote text/language and supplied attribution independently of AI. Only explicit portrait/author pairing with permission is allowed; use context photos otherwise. Never reuse sample quotes, claims or people coordinates.
+
+- Every new starter `tips-explainer` generation/revision uses `skills/tips-reel/SKILL.md` via `editor.tips_reel`. Keep the 25-second edit, ordered safely fitted photos and real brand facts. Exact supplied tip headlines override AI drafts. Mock uses clearly disclosed generic advice; never import chicken sample advice or subject coordinates as client defaults.
