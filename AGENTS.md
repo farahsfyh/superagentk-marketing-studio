@@ -1,4 +1,4 @@
-# AGENTS.md — SuperAgentK Content Autopilot
+# AGENTS.md — Brand Video Studio
 
 Instructions for coding agents (Codex, Claude Code) working in this repo. Read this file before every task.
 

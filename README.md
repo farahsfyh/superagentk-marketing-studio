@@ -1,4 +1,4 @@
-# SuperAgentK Content Autopilot
+# Brand Video Studio
 
 A local marketing app: save a business profile once, choose a template and photos,
 then generate a video and social captions. Review it, request a change, or approve
