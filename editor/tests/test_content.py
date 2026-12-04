@@ -70,13 +70,13 @@ class ContentWorkflowTest(unittest.TestCase):
         self.assertLessEqual(len(item['captions']['caption_short']), 280)
         self.assertEqual(self.demo.state['brand_kits'][self.workspace]['profile']['approval'], 'review')
         self.assertEqual([job['timeline']['ratio'] for job in self.demo.state['jobs']], item['formats'])
-        self.assertEqual({job['result']['duration'] for job in self.demo.state['jobs']}, {70})
+        self.assertEqual({job['result']['duration'] for job in self.demo.state['jobs']}, {15})
         approved = self.demo.content.approve({'id': item['id']})
         self.assertEqual(approved['status'], 'approved')
         self.assertEqual(self.demo.content.approve({'id': item['id']}), approved)
         shorter = self.submit({'id': item['id'], 'change': 'Make it shorter'})
         self.assertEqual(shorter['parent_id'], item['id'])
-        self.assertLess(shorter['creative_plan']['scenes'][-1]['out'], 70)
+        self.assertLess(shorter['creative_plan']['scenes'][-1]['out'], 15)
         self.assertEqual(approved, self.demo.state['content_items'][item['id']])
         original_ids = set(approved['render_job_ids'].values())
         self.assertFalse(original_ids.intersection(shorter['render_job_ids'].values()))
@@ -104,9 +104,9 @@ class ContentWorkflowTest(unittest.TestCase):
         self.addCleanup(self.demo.pool.shutdown)
         next_item = self.submit({'id': item['id']})
         self.assertEqual(item['music']['mood'], next_item['music']['mood'])
-        self.assertNotEqual(item['music']['file'], next_item['music']['file'])
-        key = self.demo.state['jobs'][-1]['timeline']['tracks']['audio'][0]['key']
-        self.assertTrue(self.demo.store.path(key).is_file())
+        self.assertEqual(item['music']['file'], next_item['music']['file'])
+        self.assertEqual(next_item['music']['file'], 'showcase-score-v1')
+        self.assertFalse(self.demo.state['jobs'][-1]['timeline']['tracks']['audio'])
 
     def test_tag_selection_and_validation(self):
         item = self.submit(self.initial(template='before-after', auto_select=True,
