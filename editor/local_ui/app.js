@@ -424,11 +424,24 @@ function fresh() {
   time = 0;
   selectedClip = 0;
 }
-function go(next) {
+const pageTrail = [];
+let activePage = null;
+function pageLocation() {
+  return {screen, result: typeof resultId === "undefined" ? null : resultId,
+    draft: typeof creation === "undefined" ? null : creation};
+}
+function go(next, {back = false} = {}) {
   if (uploadBusy) return toast("Wait for this upload batch to finish.");
   if (project && ["editor", "export"].includes(next) && !compatible(recipe())) {
     next = "templates";
     toast("Choose a template for your updated media.");
+  }
+  if (!back && activePage && next !== screen) {
+    if (next === "home") pageTrail.length = 0;
+    else {
+      pageTrail.push(activePage);
+      if (pageTrail.length > 30) pageTrail.shift();
+    }
   }
   requestTimeline();
   playing = false;
@@ -437,6 +450,36 @@ function go(next) {
   render();
   window.scrollTo(0, 0);
 }
+function goBack() {
+  if (uploadBusy) return toast("Wait for this upload batch to finish.");
+  if (audition) return endTemplatePreview();
+  if (screen === "home") return;
+  const previous = pageTrail.pop();
+  if (screen === "brand-profile") {
+    if (profileOnboarding) rememberProfileOnboarding();
+    if (typeof returnToCreation !== "undefined") returnToCreation = false;
+  }
+  if (previous) {
+    if (typeof resultId !== "undefined") resultId = previous.result;
+    if (typeof creation !== "undefined") creation = previous.draft;
+  }
+  go(previous?.screen || "home", {back: true});
+}
+function pageNavigation() {
+  activePage = pageLocation();
+  const nav = el("nav", undefined, "page-navigation");
+  nav.setAttribute("aria-label", "Page navigation");
+  const back = button("", goBack, "page-back");
+  back.type = "button";
+  const arrow = el("span", "←");
+  arrow.setAttribute("aria-hidden", "true");
+  append(back, arrow, el("span", "Back"));
+  back.disabled = screen === "home";
+  if (back.disabled) back.title = "You are on the home page";
+  nav.append(back);
+  return nav;
+}
+
 function newVideo(template) {
   fresh();
   if (template) {
@@ -683,6 +726,7 @@ function endTemplatePreview(apply = false) {
     compiledSignature,
   } = previous);
   audition = null;
+  activePage = pageLocation();
   playing = false;
   if (apply) {
     previous.choose(previous.template);
@@ -699,9 +743,7 @@ function endTemplatePreview(apply = false) {
 }
 function templatePreviewScreen() {
   const t = audition.template;
-  app.append(
-    button("← Back to templates", () => endTemplatePreview(), "quiet"),
-  );
+
   app.append(
     heading(
       "Preview: " + t.name,
@@ -759,7 +801,7 @@ function templatePreviewScreen() {
   append(
     panel,
     button("Use this template", () => endTemplatePreview(true), "primary"),
-    button("Back without changing", () => endTemplatePreview()),
+    button("Cancel preview", () => endTemplatePreview()),
   );
   shell.append(panel);
   app.append(shell);
@@ -2020,7 +2062,7 @@ function render() {
   }
   $("save").hidden = !["upload", "mode", "templates", "editor", "export", "template-preview"].includes(screen);
   renderToken++;
-  app.replaceChildren();
+  app.replaceChildren(pageNavigation());
   if (screen === "brand-profile") {
     brandProfileScreen();
     return;

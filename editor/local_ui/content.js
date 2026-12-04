@@ -221,8 +221,7 @@ function contentDetails() {
   const recipe = draft.template;
   const mixedMedia = recipe.media.includes("video");
   const kits = state.brand_kits || {};
-  append(app, heading(mixedMedia ? "2. Add details and media" : "2. Add details and photos", recipe.name),
-    button("Back to templates", () => go("content-templates"), "quiet"));
+  append(app, heading(mixedMedia ? "2. Add details and media" : "2. Add details and photos", recipe.name));
   if (!Object.keys(kits).length) {
     append(app, el("p", "Add a brand profile to reuse your business details and photo library."),
       button("Set up brand profile", () => {
@@ -351,7 +350,7 @@ function contentDetails() {
 
 function contentFormats() {
   const draft = creation;
-  append(app, heading("3. Choose formats", draft.template.name), button("Back to photos", () => go("content-details"), "quiet"));
+  append(app, heading("3. Choose formats", draft.template.name));
   const form = el("form", undefined, "content-form");
   if (["event-recap", "promo-offer", "showcase-tour", "testimonial-quote", "tips-explainer"].includes(draft.template.id)) form.append(el("p", "Designed for landscape (16:9). Other ratios fit the complete widescreen composition, keeping all text and people visible.", "template-guidance"));
   for (const [ratio, label] of [["9:16", "Vertical (9:16)"], ["4:5", "Portrait (4:5)"], ["1:1", "Square (1:1)"], ["16:9", "Landscape (16:9)"]]) {
