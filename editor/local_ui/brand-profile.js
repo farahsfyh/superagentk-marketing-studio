@@ -69,7 +69,7 @@ function brandProfileScreen() {
         if (creatingContent()) {
           returnToCreation = false;
           creation.workspace = result.id;
-          go("content-details");
+          goBack();
         } else render();
       }
       toast("Brand profile saved.");
@@ -90,12 +90,6 @@ function brandProfileScreen() {
   }
   if (profileOnboarding) {
     selector.append(action("Skip for now", () => { rememberProfileOnboarding(); go("home"); }));
-  } else {
-    selector.append(action(creatingContent() ? "Back to create content" : "Back to videos", () => {
-      const next = creatingContent() ? "content-details" : "home";
-      if (creatingContent()) returnToCreation = false;
-      go(next);
-    }));
   }
   fields.append(selector);
 

@@ -1480,3 +1480,21 @@ button.template-use:hover:not(:disabled) { background: transparent; color: #091f
     flex: 1 1 auto;
   }
 }
+
+
+.page-navigation {
+  display: flex;
+  margin-bottom: 20px;
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+.page-back:disabled {
+  cursor: default;
+  opacity: .45;
+}
