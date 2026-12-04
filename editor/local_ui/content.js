@@ -17,7 +17,7 @@ function pickContentTemplate(template) {
   const kits = state.brand_kits || {};
   creation = {
     template, workspace: kits[profileWorkspaceId] ? profileWorkspaceId : Object.keys(kits)[0],
-    inputs: {}, keys: [], automatic: false, formats: [["event-recap", "promo-offer", "showcase-tour"].includes(template.id) ? "16:9" : "9:16"], permission: false,
+    inputs: {}, keys: [], automatic: false, formats: [["event-recap", "promo-offer", "showcase-tour", "testimonial-quote"].includes(template.id) ? "16:9" : "9:16"], permission: false,
   };
   go("content-details");
 }
@@ -67,7 +67,7 @@ function contentGallery() {
     } else card.append(templateCover(template));
     const body = el("div", undefined, "card-body");
     const heading = el("div", undefined, "template-card-heading");
-    append(heading, el("h3", template.name), el("span", template.id === "showcase-tour" ? "12–48s" : Number(template.duration.toFixed(1)) + "s", "template-duration"));
+    append(heading, el("h3", template.name), el("span", template.id === "testimonial-quote" ? "Length fits quotes" : template.id === "showcase-tour" ? "12–48s" : Number(template.duration.toFixed(1)) + "s", "template-duration"));
     append(body, heading, el("p", template.description));
     const choose = button("Use template", () => pickContentTemplate(template), "template-use");
     choose.setAttribute("aria-label", "Use " + template.name);
@@ -210,6 +210,7 @@ function appendTemplateField(parent, recipe, field, input) {
   if (recipe.id === "event-recap" && field.id === "event") input.maxLength = 96;
   if (recipe.id === "promo-offer" && field.id === "offer") input.maxLength = 180;
   if (recipe.id === "promo-offer" && field.id === "cta") input.maxLength = 144;
+  if (recipe.id === "testimonial-quote") input.maxLength = field.id.startsWith("by_") ? 60 : 300;
   parent.append(group);
   return input;
 }
@@ -333,7 +334,7 @@ function contentDetails() {
   }
   if (recipe.id === "before-after")
     photos.append(el("p", "Select the before photo first, then the after photo."));
-  contentCheck(photos, "I have permission to use these photos and show the people in them.", draft.permission,
+  contentCheck(photos, recipe.id === "testimonial-quote" ? "I have permission to publish these quotes and photos. Each portrait shows its quote’s author; other photos show products, places or general context. Quotes and photos are paired in order, repeating photos if needed." : "I have permission to use these photos and show the people in them.", draft.permission,
     value => { draft.permission = value; }).required = true;
   form.append(photos);
   const next = el("button", "Continue to formats", "primary");
@@ -351,7 +352,7 @@ function contentFormats() {
   const draft = creation;
   append(app, heading("3. Choose formats", draft.template.name), button("Back to photos", () => go("content-details"), "quiet"));
   const form = el("form", undefined, "content-form");
-  if (["event-recap", "promo-offer", "showcase-tour"].includes(draft.template.id)) form.append(el("p", "Designed for landscape (16:9). Other ratios fit the complete widescreen composition, keeping all text and people visible.", "template-guidance"));
+  if (["event-recap", "promo-offer", "showcase-tour", "testimonial-quote"].includes(draft.template.id)) form.append(el("p", "Designed for landscape (16:9). Other ratios fit the complete widescreen composition, keeping all text and people visible.", "template-guidance"));
   for (const [ratio, label] of [["9:16", "Vertical (9:16)"], ["4:5", "Portrait (4:5)"], ["1:1", "Square (1:1)"], ["16:9", "Landscape (16:9)"]]) {
     if (!draft.template.formats.includes(ratio)) continue;
     contentCheck(form, label, draft.formats.includes(ratio), checked => {

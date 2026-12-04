@@ -103,6 +103,10 @@ class Content:
             if recipe['id'] == 'promo-offer':
                 from .promo_reel import validate_inputs
                 validate_inputs(inputs,next(iter(brand.get('languages',[])),'en'))
+            if recipe['id']=='testimonial-quote':
+                from .testimonial_reel import validate_inputs
+                quotes=validate_inputs(inputs)
+                require(len(keys)<=len(quotes),'Choose one photo per quote, or fewer photos to reuse in order.')
             require(all(not value or text(value, 500) for value in inputs.values()),
                     'Keep each input to one line of 500 characters or fewer.')
             assets = {asset['key']: asset for asset in demo.state['assets']}
@@ -165,6 +169,7 @@ class Content:
                 'event-recap': ('recap-score-v1', 'Event recap · original 120 BPM score'),
                 'promo-offer': ('promo-score-v1', 'Promo offer · original 120 BPM score'),
                 'showcase-tour': ('showcase-score-v1', 'Showcase tour · original 96 BPM score'),
+                'testimonial-quote': ('testimonial-score-v1', 'Testimonials · original 96 BPM score'),
             }
             with demo.lock:
                 history = demo.state['last_content_music']

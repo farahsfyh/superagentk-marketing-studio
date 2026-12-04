@@ -68,7 +68,7 @@ def validate_recipe(recipe):
     tags = photos.get('preferred_tags')
     require(tags == [] or choices(tags, ('product', 'team', 'event', 'location', 'customer')), 'Invalid photo tags.')
     fields = recipe.get('inputs')
-    require(isinstance(fields, list) and len(fields) <= 3, 'Use at most three input fields.')
+    require(isinstance(fields, list) and len(fields) <= (6 if identifier == 'testimonial-quote' else 3), 'Use at most three input fields, or six for testimonial quotes and attribution.')
     input_ids = set()
     for field in fields:
         require(isinstance(field, dict) and nonblank(field.get('id')) and re.fullmatch(FIELD, field['id'])

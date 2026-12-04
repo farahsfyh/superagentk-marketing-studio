@@ -1,0 +1,21 @@
+{
+  "brand_profile": {
+    "business_name": "Your business",
+    "contact": {},
+    "default_cta": ""
+  },
+  "quotes": [
+    {
+      "text": "Replace with a genuine customer quote.",
+      "by": ""
+    }
+  ],
+  "photos": [
+    {
+      "file": "photo-1.jpg"
+    }
+  ],
+  "safe_fit": true,
+  "title": "In their words",
+  "default_by": "Customer"
+}
