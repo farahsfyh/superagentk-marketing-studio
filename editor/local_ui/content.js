@@ -231,7 +231,15 @@ function contentDetails() {
     input.maxLength = 500;
     input.value = draft.inputs[field.id] || "";
     input.oninput = () => { draft.inputs[field.id] = input.value; };
-    form.append(labeledControl(field.label, input));
+    const isChange = recipe.id === "before-after" && field.id === "change";
+    const control = labeledControl(isChange ? "Describe the difference between your before and after photos" : field.label, input);
+    if (isChange) {
+      const help = el("small", "Tell us what improved or changed. For example: ‘We redesigned the packaging with a new logo and colours.’ This helps write your video text and caption. Your first photo is Before; your second is After.");
+      help.id = "before-after-change-help";
+      input.setAttribute("aria-describedby", help.id);
+      control.append(help);
+    }
+    form.append(control);
   }
 
   const { min, max } = recipe.photos;
