@@ -12,12 +12,12 @@ function campaignField(parent, label, type, value = "") {
   const input = el(type === "textarea" ? "textarea" : "input");
   if (type !== "textarea") input.type = type;
   input.value = value;
-  parent.append(labeledControl(label, input));
+  parent.append(labeledControl(label, input, "campaign-field"));
   return input;
 }
 
 function renderCampaigns() {
-  const panel = el("section", undefined, "content-panel");
+  const panel = el("section", undefined, "campaign-page");
   append(app, panel);
   append(panel, heading("Campaigns", "Plan dated posts, review them, and generate the videos in the background."));
   const kits = state.brand_kits;
@@ -38,12 +38,12 @@ function renderCampaigns() {
     campaignPreview = null;
     render();
   };
-  panel.append(labeledControl("Brand Profile", workspace));
+  panel.append(labeledControl("Brand Profile", workspace, "campaign-field campaign-brand-field"));
   const rule = state.campaign_rules[campaignWorkspace] || {};
   const platforms = state.publishing_options[campaignWorkspace]?.platforms || [];
   let requestId = null;
   const form = (weekly) => {
-    const body = el("section", undefined, "content-panel");
+    const body = el("section", undefined, "content-panel campaign-form");
     body.append(el("h2", weekly ? "Weekly autopilot" : "New campaign"));
     if (weekly) body.append(el("p", rule.enabled ? "On · Plans next week every Monday in Kuala Lumpur."
       : "Off · Enable a rule to plan next week’s posts every Monday in Kuala Lumpur."));
@@ -51,25 +51,30 @@ function renderCampaigns() {
     if (brief) {
       brief.required = true;
       brief.maxLength = 500;
+      brief.rows = 4;
       brief.placeholder = "Raya promo, 20% off all courses, 1–14 March 2027, 3 posts a week";
     }
-    const start = weekly ? null : campaignField(body, "Campaign start", "date");
-    const end = weekly ? null : campaignField(body, "Campaign end", "date");
-    const rate = campaignField(body, "Posts per week", "number", weekly ? rule.rate || 3 : "");
+    const schedule = el("div", undefined, "campaign-schedule" + (weekly ? " campaign-schedule-weekly" : ""));
+    const start = weekly ? null : campaignField(schedule, "Campaign start", "date");
+    const end = weekly ? null : campaignField(schedule, "Campaign end", "date");
+    const rate = campaignField(schedule, "Posts per week", "number", weekly ? rule.rate || 3 : "");
+    body.append(schedule);
     rate.min = 1;
     rate.max = 7;
     rate.required = weekly;
-    const platformBox = el("fieldset");
+    const platformBox = el("fieldset", undefined, "campaign-platforms");
     platformBox.append(el("legend", "Platforms"));
-    const picks = platforms.map(platform => [platform, contentCheck(platformBox, platform,
+    const platformOptions = el("div", undefined, "campaign-platform-options");
+    platformBox.append(platformOptions);
+    const picks = platforms.map(platform => [platform, contentCheck(platformOptions, platform,
       weekly && rule.platforms ? rule.platforms.includes(platform) : true, () => {})]);
     body.append(platformBox);
-    const recipes = el("fieldset");
+    const recipes = el("fieldset", undefined, "campaign-templates");
     recipes.append(el("legend", "Templates and approved inputs"));
     const choices = [];
     for (const template of starterTemplates) {
       if (weekly && template.inputs.some(field => field.type === "date")) continue;
-      const details = el("details");
+      const details = el("details", undefined, "campaign-template");
       details.append(el("summary", template.name));
       if (template.guidance) details.append(el("p", template.guidance, "template-guidance"));
       if (template.photo_guidance) details.append(el("p", template.photo_guidance, "template-photo-guidance"));
@@ -89,9 +94,11 @@ function renderCampaigns() {
       choices.push([template.id, selected, fields, details]);
     }
     body.append(recipes);
-    const permission = contentCheck(body, "I have permission to use the Brand Profile photos.",
+    const permissions = el("div", undefined, "campaign-permissions");
+    body.append(permissions);
+    const permission = contentCheck(permissions, "I have permission to use the Brand Profile photos.",
       Boolean(weekly && rule.permission), () => {});
-    const reviewed = weekly ? contentCheck(body, "I reviewed the weekly templates and inputs.", false, () => {}) : null;
+    const reviewed = weekly ? contentCheck(permissions, "I reviewed the weekly templates and inputs.", false, () => {}) : null;
     permission.required = true;
     if (reviewed) reviewed.required = true;
     const read = () => {
@@ -103,7 +110,7 @@ function renderCampaigns() {
           Object.fromEntries(fields.map(([id, input]) => [id, input.value.trim()]))])),
       };
     };
-    const actions = el("div", undefined, "actions");
+    const actions = el("div", undefined, "actions campaign-actions");
     if (weekly) {
       append(actions, button("Dry-run next week", () => contentAction(async () => {
         campaignPreview = await api("/api/campaigns/dry-run", read());
@@ -128,6 +135,7 @@ function renderCampaigns() {
         rate.value = draft.rate;
         for (const [key, check, fields, details] of choices) {
           check.checked = draft.templates.includes(key);
+          check.dispatchEvent(new Event("change"));
           details.open = check.checked;
           for (const [id, field] of fields) field.value = draft.inputs[key]?.[id] || "";
         }
