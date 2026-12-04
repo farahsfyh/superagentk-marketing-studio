@@ -80,7 +80,7 @@ function brandProfileScreen() {
     }
   }
 
-  const selector = el("div", undefined, "profile-actions");
+  const selector = el("div", undefined, "profile-actions profile-toolbar");
   if (Object.keys(kits).length) {
     select(selector, "Profile", [["", "New profile"], ...Object.values(kits).map(saved => [saved.id, saved.name])],
       profileWorkspaceId, id => { profileWorkspaceId = id || null; render(); });
