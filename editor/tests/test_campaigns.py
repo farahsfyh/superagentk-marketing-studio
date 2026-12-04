@@ -102,7 +102,7 @@ class CampaignTest(unittest.TestCase):
         with self.assertRaisesRegex(PlanError, 'including the year'):
             self.demo.campaigns.request({**prepared, 'id': uuid4().hex, 'start': '', 'end': '',
                 'brief': 'Course promo, 20% off all courses, 1–14 March, 3 posts a week'})
-        with self.assertRaisesRegex(PlanError, 'Offer date'):
+        with self.assertRaisesRegex(PlanError, 'Date to feature in the promotion'):
             self.demo.campaigns.request({**prepared, 'id': uuid4().hex,
                 'brief': 'Course promo, 20% off all courses, 3 posts a week'})
 

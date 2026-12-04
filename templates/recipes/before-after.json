@@ -54,7 +54,9 @@
       "id": "change",
       "label": "Describe the difference between your before and after photos",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Summarise the visible change in up to 8 words (24 Chinese characters). This description guides the video text and caption. Include only changes you can support.",
+      "example": "New logo and brighter packaging colours."
     }
   ],
   "voiceover": false,
@@ -67,5 +69,7 @@
       "Before photo, after photo, supplied explanation."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Explain the supplied change without adding metrics."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Explain the supplied change without adding metrics.",
+  "guidance": "Show a transformation using two views of the same subject. The first photo is Before and the second is After. This template creates a fixed 15.6-second reveal, comparison slider and music.",
+  "photo_guidance": "Choose two photos with matching angles, framing and aspect ratio so the reveal lines up. Upload Before first and After second."
 }

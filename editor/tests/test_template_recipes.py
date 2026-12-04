@@ -51,9 +51,9 @@ class RecipeTests(unittest.TestCase):
 
     def test_required_optional_and_invalid_inputs(self):
         promo = self.recipes['promo-offer']
-        with self.assertRaisesRegex(PlanError, 'What is the offer'):
+        with self.assertRaisesRegex(PlanError, 'Promotion details'):
             fill_prompt(promo, {}, {'offer': '   '}, ['photo'])
-        with self.assertRaisesRegex(PlanError, 'Offer date'):
+        with self.assertRaisesRegex(PlanError, 'Date to feature in the promotion'):
             fill_prompt(promo, {}, {**STARTER_INPUTS['promo-offer'], 'date': '2027-02-30'}, ['photo'])
         with self.assertRaisesRegex(PlanError, '2 to 2 photos'):
             fill_prompt(self.recipes['before-after'], {}, STARTER_INPUTS['before-after'], ['photo'])

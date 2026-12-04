@@ -192,6 +192,25 @@ async function contentAction(action) {
   }
 }
 
+let templateFieldSequence = 0;
+
+function appendTemplateField(parent, recipe, field, input) {
+  const group = el("div", undefined, "template-input-field");
+  group.append(labeledControl(field.label, input));
+  const descriptions = [];
+  for (const [kind, value] of [["help", field.help], ["example", field.example]]) {
+    if (!value) continue;
+    const note = el("small", (kind === "example" ? "Example only: " : "") + value, "template-input-" + kind);
+    note.id = "template-input-note-" + (++templateFieldSequence);
+    descriptions.push(note.id);
+    group.append(note);
+  }
+  if (descriptions.length) input.setAttribute("aria-describedby", descriptions.join(" "));
+  input.maxLength = recipe.id === "before-after" && field.id === "change" ? 72 : 500;
+  parent.append(group);
+  return input;
+}
+
 function contentDetails() {
   const draft = creation;
   const recipe = draft.template;
@@ -207,6 +226,8 @@ function contentDetails() {
     return;
   }
   const form = el("form", undefined, "content-form");
+  if (recipe.guidance) form.append(el("p", recipe.guidance, "template-guidance"));
+  form.append(el("p", "Use short, factual phrases. Examples are for guidance only and are not filled in for you. The selected Brand profile sets the video language.", "template-form-note"));
   const brand = el("select");
   brand.required = true;
   for (const kit of Object.values(kits)) {
@@ -231,16 +252,7 @@ function contentDetails() {
     input.maxLength = 500;
     input.value = draft.inputs[field.id] || "";
     input.oninput = () => { draft.inputs[field.id] = input.value; };
-    const isChange = recipe.id === "before-after" && field.id === "change";
-    const control = labeledControl(isChange ? "Describe the difference between your before and after photos" : field.label, input);
-    if (isChange) {
-      input.maxLength = 72;
-      const help = el("small", "Summarise the change in up to 8 words (24 Chinese characters). Example: ‘New logo and brighter packaging colours.’ Your first photo is Before; your second is After. Use matching angles and framing so the reveal lines up. This template creates a 15.6-second reveal with comparison slider and music.");
-      help.id = "before-after-change-help";
-      input.setAttribute("aria-describedby", help.id);
-      control.append(help);
-    }
-    form.append(control);
+    appendTemplateField(form, recipe, field, input);
   }
 
   const { min, max } = recipe.photos;
@@ -248,6 +260,7 @@ function contentDetails() {
   const photos = el("fieldset", undefined, "content-photos");
   append(photos, el("legend", "Photos"), el("p", min === max ? "Choose " + min + " photos."
     : "Choose " + min + " to " + max + " photos."));
+  if (recipe.photo_guidance) photos.append(el("p", recipe.photo_guidance, "template-photo-guidance"));
   const upload = el("input");
   upload.type = "file";
   upload.accept = ".jpg,.jpeg,.png,.webp";

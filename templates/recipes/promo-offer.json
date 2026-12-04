@@ -50,21 +50,26 @@
   "inputs": [
     {
       "id": "offer",
-      "label": "What is the offer?",
+      "label": "Promotion details",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "State what customers get and which product or service it applies to. Include the price, discount and important conditions if relevant. If the date below is a start or end date, say that here.",
+      "example": "20% off selected drinks; offer ends on the date below."
     },
     {
       "id": "date",
-      "label": "Offer date",
+      "label": "Date to feature in the promotion",
       "type": "date",
-      "required": true
+      "required": true,
+      "help": "Choose the date to show in the content. Explain in Promotion details whether the offer starts, ends or runs on this date. Posting time is set separately in Queue."
     },
     {
       "id": "cta",
-      "label": "How should customers claim it?",
+      "label": "How customers can claim the offer",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Give one specific action, such as visiting a location, using a code or sending a message. Include the exact code, contact or link if needed.",
+      "example": "Visit our outlet and mention RIA20 at checkout."
     }
   ],
   "voiceover": false,
@@ -77,5 +82,7 @@
       "Offer, date, call to action."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Include the exact supplied offer, date and action."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Include the exact supplied offer, date and action.",
+  "guidance": "Announce a specific promotion and tell customers how to claim it. Include the real offer, the relevant date and one clear next step.",
+  "photo_guidance": "Choose clear photos of the product or service included in this offer. Avoid photos of items that are not part of the promotion."
 }

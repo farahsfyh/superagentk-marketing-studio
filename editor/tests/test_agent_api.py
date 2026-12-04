@@ -134,7 +134,7 @@ class AgentAPITest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn('caption_prompt', json.dumps(templates))
         self.assertNotIn('"prompt"', json.dumps(templates))
-        self.assertNotIn('4:5', json.dumps(templates))
+        self.assertIn('4:5', json.dumps(templates))
         legacy = Demo(self.store)
         self.addCleanup(legacy.transcription_pool.shutdown)
         self.addCleanup(legacy.pool.shutdown)

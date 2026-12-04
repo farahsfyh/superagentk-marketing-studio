@@ -52,21 +52,27 @@
   "inputs": [
     {
       "id": "quote_1",
-      "label": "First customer quote",
+      "label": "Customer quote 1",
       "type": "text",
-      "required": true
+      "required": true,
+      "help": "Paste the exact words of a real customer. Keep it short enough to read on screen. Use only feedback you have permission to publish.",
+      "example": "The team explained every step clearly."
     },
     {
       "id": "quote_2",
-      "label": "Second customer quote",
+      "label": "Customer quote 2 (optional)",
       "type": "text",
-      "required": false
+      "required": false,
+      "help": "Add a second genuine customer quote, or leave this blank. Preserve the original wording and check permission to publish it.",
+      "example": "Booking was simple and convenient."
     },
     {
       "id": "quote_3",
-      "label": "Third customer quote",
+      "label": "Customer quote 3 (optional)",
       "type": "text",
-      "required": false
+      "required": false,
+      "help": "Add a third genuine customer quote, or leave this blank. Do not turn an example or a summary into a claimed customer quote.",
+      "example": "I appreciated the clear instructions."
     }
   ],
   "voiceover": false,
@@ -79,5 +85,7 @@
       "One quote and one photo per scene, in input order."
     ]
   },
-  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Use only verbatim customer quotes from the inputs."
+  "caption_prompt": "Write a short social caption from the supplied facts and creative plan in the brand language. Use the profile's CTA, website and hashtags when supplied. Do not invent claims, prices, dates or quotes. Use only verbatim customer quotes from the inputs.",
+  "guidance": "Share one to three genuine customer quotes over your photos. The first quote is required; the other two are optional. Quotes are used as supplied, so check the wording and permission before generating.",
+  "photo_guidance": "Choose photos relevant to the customer experience, product or service. Use a customer portrait only with permission. Each selected quote should have a corresponding photo."
 }
