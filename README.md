@@ -29,7 +29,15 @@ python -m pip install -r editor/transcription-requirements.txt
 The speech model downloads on first use. Choose an installed CJK font for Chinese
 output; Windows Chinese sans is detected, and Linux operators can install Noto
 Sans CJK. The full setup guide is [editor/LOCAL_DEMO.md](editor/LOCAL_DEMO.md).
-The retired Streamlit entrypoint displays a notice and stops.
+The Streamlit entrypoint now hosts an isolated review of the same studio interface.
+Each browser session starts with a fresh Demo brand; uploads and projects are temporary.
+Text generation and publishing use Mock, so reviewing cannot post to real accounts.
+Uploads in the review are limited to 20 MB per file. Template sample videos come from
+the checksum-verified GitHub release listed in `demo-previews.json`.
+
+Community Cloud: branch `main`, entrypoint
+`SuperAgentK Streamlit GitHub files/streamlit_app.py`; no secrets are required.
+The root requirements and system packages install the renderer dependencies.
 
 The **Before and after** starter uses the bundled transformation-reel skill for
 a fixed 15.6-second reveal, comparison slider and original beat-matched music.

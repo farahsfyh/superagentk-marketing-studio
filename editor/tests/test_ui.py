@@ -93,14 +93,15 @@ class GoogleConnectUITests(unittest.TestCase):
 
 
 @unittest.skipUnless(AppTest, "Install Streamlit to run the entrypoint check.")
-class RetiredEntrypointTests(unittest.TestCase):
-    def test_retired_preview_stops_before_connecting_services(self):
+class ReviewEntrypointTests(unittest.TestCase):
+    def test_review_uses_the_studio_without_legacy_services(self):
         from pathlib import Path
+        from types import SimpleNamespace
         entrypoint=str(Path(__file__).resolve().parents[2]/"SuperAgentK Streamlit GitHub files/streamlit_app.py")
-        with patch("editor.app.settings") as settings, patch("editor.app.EditorSession") as session:
+        session=SimpleNamespace(media=lambda publish: ({},{}))
+        with patch("editor.streamlit_preview.get_session",return_value=session), patch("editor.streamlit_preview.declare_component",return_value=lambda **kwargs:None), patch("editor.app.settings") as settings, patch("editor.app.EditorSession") as legacy:
             app=AppTest.from_file(entrypoint,default_timeout=30).run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("retired" in item.value.lower() for item in app.info))
-        self.assertTrue(any("python -m editor.local" in item.value for item in app.code))
+        self.assertTrue(any("Publishing is simulated" in item.value for item in app.caption))
         settings.assert_not_called()
-        session.assert_not_called()
+        legacy.assert_not_called()
