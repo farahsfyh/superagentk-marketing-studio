@@ -17,7 +17,7 @@ function pickContentTemplate(template) {
   const kits = state.brand_kits || {};
   creation = {
     template, workspace: kits[profileWorkspaceId] ? profileWorkspaceId : Object.keys(kits)[0],
-    inputs: {}, keys: [], automatic: false, formats: [template.id === "event-recap" ? "16:9" : "9:16"], permission: false,
+    inputs: {}, keys: [], automatic: false, formats: [["event-recap", "promo-offer"].includes(template.id) ? "16:9" : "9:16"], permission: false,
   };
   go("content-details");
 }
@@ -208,6 +208,8 @@ function appendTemplateField(parent, recipe, field, input) {
   if (descriptions.length) input.setAttribute("aria-describedby", descriptions.join(" "));
   input.maxLength = (recipe.id === "before-after" && field.id === "change") || (recipe.id === "countdown" && field.id === "event") ? 72 : 500;
   if (recipe.id === "event-recap" && field.id === "event") input.maxLength = 96;
+  if (recipe.id === "promo-offer" && field.id === "offer") input.maxLength = 180;
+  if (recipe.id === "promo-offer" && field.id === "cta") input.maxLength = 144;
   parent.append(group);
   return input;
 }
@@ -349,7 +351,7 @@ function contentFormats() {
   const draft = creation;
   append(app, heading("3. Choose formats", draft.template.name), button("Back to photos", () => go("content-details"), "quiet"));
   const form = el("form", undefined, "content-form");
-  if (draft.template.id === "event-recap") form.append(el("p", "Designed for landscape (16:9). Other ratios fit the complete widescreen composition, keeping all text and people visible.", "template-guidance"));
+  if (["event-recap", "promo-offer"].includes(draft.template.id)) form.append(el("p", "Designed for landscape (16:9). Other ratios fit the complete widescreen composition, keeping all text and people visible.", "template-guidance"));
   for (const [ratio, label] of [["9:16", "Vertical (9:16)"], ["4:5", "Portrait (4:5)"], ["1:1", "Square (1:1)"], ["16:9", "Landscape (16:9)"]]) {
     if (!draft.template.formats.includes(ratio)) continue;
     contentCheck(form, label, draft.formats.includes(ratio), checked => {

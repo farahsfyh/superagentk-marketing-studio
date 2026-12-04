@@ -112,7 +112,7 @@ def validate_creative(plan, template, keys, language, copy):
                 f'Include exactly the schema fields for scene {index}.')
         key = scene['asset_key']
         require(isinstance(key, str) and key in keys and key not in seen, f'Invalid photo in scene {index}.')
-        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap'):
+        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap', 'promo-offer'):
             require(key == keys[index - 1], 'Keep the supplied photo order.')
         seen.add(key)
         start, end = frame(scene['in']), frame(scene['out'])
@@ -184,6 +184,9 @@ def compile_story(plan, template, assets, brand, format, inputs=None):
     if template['id'] == 'event-recap':
         from .recap_reel import recipe_config
         timeline['recap_reel'] = recipe_config(plan, brand, inputs or {})
+    if template['id'] == 'promo-offer':
+        from .promo_reel import recipe_config
+        timeline['promo_reel'] = recipe_config(plan, brand, inputs or {})
     return timeline
 
 
@@ -253,8 +256,8 @@ class Director:
         # Validate required inputs and photo count before a provider can be called.
         fill_prompt(template, brand, inputs, [{}] * len(asset_keys))
         inputs = {field['id']: inputs.get(field['id'], '').strip() for field in template['inputs']}
-        if template_id in ('before-after', 'countdown', 'event-recap') and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
-            name, seconds = {'before-after': ('Before and after','15.6'), 'countdown': ('Countdown','15'), 'event-recap': ('Event recap','30')}[template_id]
+        if template_id in ('before-after', 'countdown', 'event-recap', 'promo-offer') and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
+            name, seconds = {'before-after': ('Before and after','15.6'), 'countdown': ('Countdown','15'), 'event-recap': ('Event recap','30'), 'promo-offer': ('Promo offer','15.5')}[template_id]
             raise PlanError(f'{name} uses a fixed {seconds}-second beat edit. Choose another template for shorter cuts.')
         require(all(not value or text(value, 500) for value in inputs.values()),
                 'Keep each input to one line of 500 characters or fewer.')
@@ -281,6 +284,9 @@ class Director:
         if template_id == 'event-recap':
             from .recap_reel import validate_inputs
             validate_inputs(inputs)
+        if template_id == 'promo-offer':
+            from .promo_reel import validate_inputs
+            validate_inputs(inputs, language)
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
         if previous:
             template = dict(template)
@@ -289,9 +295,9 @@ class Director:
                 template['duration_range'] = {'min': original_duration, 'max': original_duration}
             fallback, price_first = revision_defaults(
                 template, brand, inputs, previous, change, language, copy, fallback)
-            if template_id in ('before-after', 'countdown', 'event-recap'):
+            if template_id in ('before-after', 'countdown', 'event-recap', 'promo-offer'):
                 # Regenerating an older slideshow must adopt the new fixed skill edit.
-                frames = {'before-after':469,'countdown':450,'event-recap':900}[template_id]
+                frames = {'before-after':469,'countdown':450,'event-recap':900,'promo-offer':465}[template_id]
                 template['duration_range'] = {'min': frames / 30, 'max': frames / 30}
                 for index, scene in enumerate(fallback['scenes']):
                     scene['in'] = round(index * frames / len(fallback['scenes'])) / 30

@@ -1,0 +1,10 @@
+{
+  "output": "promo_16x9.mp4",
+  "safe_fit": true,
+  "plain_copy": true,
+  "images": ["photo-1.png"],
+  "hook": {"headline": "Your supplied offer"},
+  "offer": {"label": "Offer details", "amount": "Offer", "condition": "Replace with the complete supplied terms"},
+  "date": {"headline": "Your supplied date", "chips": []},
+  "claim": {"headline": "How to claim", "steps": ["Your supplied action"], "cta": "Claim offer", "fine": ""}
+}
