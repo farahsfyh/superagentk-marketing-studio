@@ -1590,3 +1590,8 @@ button.template-use:hover:not(:disabled) { background: transparent; color: #091f
 }
 
 .campaign-page .campaign-template > .template-input-field { margin: 16px; }
+
+/* Streamlit disables scrolling on its component iframe. Use an explicit inner
+   scroll container rather than relying on the iframe document viewport. */
+html.streamlit-review { height: 100%; overflow: hidden; }
+html.streamlit-review body { height: 100%; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }

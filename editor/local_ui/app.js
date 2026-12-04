@@ -1,6 +1,7 @@
 /* Optional Streamlit review transport. The standalone app continues to use HTTP. */
 (() => {
   if (window.parent === window || !location.pathname.includes('/component/')) return;
+  document.documentElement.classList.add('streamlit-review');
   const nativeFetch = window.fetch.bind(window);
   const hostURL = new URL(new URLSearchParams(location.search).get('streamlitUrl') || location.origin+'/');
   const hostedMedia = value => {
@@ -503,7 +504,8 @@ function go(next, {back = false} = {}) {
   pauseSources();
   screen = next;
   render();
-  window.scrollTo(0, 0);
+  if (window.brandStudioHost) document.body.scrollTo(0, 0);
+  else window.scrollTo(0, 0);
 }
 function goBack() {
   if (uploadBusy) return toast("Wait for this upload batch to finish.");
@@ -763,7 +765,8 @@ function startTemplatePreview(t, choose) {
   lastTick = performance.now();
   requestTimeline();
   render();
-  window.scrollTo(0, 0);
+  if (window.brandStudioHost) document.body.scrollTo(0, 0);
+  else window.scrollTo(0, 0);
 }
 function endTemplatePreview(apply = false) {
   if (!audition) return;
