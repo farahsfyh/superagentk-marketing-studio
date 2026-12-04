@@ -319,3 +319,12 @@ The complete offer and conditions are preserved in the ticket text (up to 180 ch
 The current app date picker provides one featured date, so new renders show one calendar-computed weekday chip with the correct day/month/year. Explain date meaning (start, expiry or event date) in the offer text; the renderer does not invent a deadline. The supplied Show Unit reference has its own explicitly supplied two-day range and retains two chips. English, Malay and Chinese date labels are supported, along with the configured CJK/client font.
 
 The script uses the supplied OFL Cormorant fonts, bundled OFL Inter and the existing fontTools lining-figure fallback on Windows without RAQM. The existing reel dependencies suffice; no new package, API key or environment variable is needed. A new version-1 promo_reel field is added only to new timelines; old jobs remain readable without a state migration. Keep reference media private and install the promo-offer MP4/JPG pair with --template-previews.
+
+
+### Showcase Tour carousel
+
+The starter Showcase Tour uses `skills/showcase-reel/SKILL.md` via `editor.showcase_reel`: 3–12 ordered photos, title/numbered steps/closing card, sliding carousel and original 96 BPM score. Duration is 5 seconds per photo, or 4 for 10–12 (15–45 or 40–48 seconds); shorter revisions use 4 seconds per photo. Existing saved plans adopt valid carousel pacing when regenerated; language revisions preserve it. Review that each approved headline matches its actual photo. Mock captions are deliberately generic where no reliable description exists.
+
+Fill Brand profile's actual default CTA and website/WhatsApp/phone to add a closing button/contact. Empty fields are omitted and no sample facts are substituted. Complete client photos fit inside cards, preserving faces; the standalone example may use reviewed subject-specific pans. Native 16:9 is the default, and other ratios fit the full composition. Fonts and colours use the existing brand settings, with bundled font fallbacks and existing CJK discovery. No extra key/package or state migration. Timeline configuration is additive `showcase_reel.version = 1`.
+
+For the local gallery, install the approved sample as `showcase-tour.mp4` and a matching `showcase-tour.jpg` in the private `--template-previews` folder. Sample video, photos, sample configs and generated outputs remain outside Git.

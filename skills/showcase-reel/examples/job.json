@@ -1,0 +1,24 @@
+{
+  "brand_profile": {
+    "business_name": "Your business",
+    "default_cta": "",
+    "contact": {}
+  },
+  "photos": [
+    {
+      "file": "photo-1.jpg",
+      "text": "Explore the showcase"
+    },
+    {
+      "file": "photo-2.jpg",
+      "text": "A closer look"
+    },
+    {
+      "file": "photo-3.jpg",
+      "text": "See the details"
+    }
+  ],
+  "seconds_per_photo": 5,
+  "safe_fit": true,
+  "plain_copy": true
+}

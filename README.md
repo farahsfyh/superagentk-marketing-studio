@@ -108,3 +108,5 @@ python -c "import pathlib,unittest; l=unittest.TestLoader(); s=unittest.TestSuit
 Some media/optional voice checks skip when their tools are unavailable. Real
 provider and social-account acceptance checks require configured credentials;
 a successful Mock receipt is not a confirmed real social post.
+
+Showcase Tour now uses the supplied carousel skill: 3–12 ordered photos, numbered steps, real brand CTA/contact and an original 96 BPM score. See `editor/LOCAL_DEMO.md`.

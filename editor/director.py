@@ -125,6 +125,9 @@ def validate_creative(plan, template, keys, language, copy):
                 f'Choose an exact headline word to emphasize for scene {index}.')
     limits = template.get('duration_range', {'min': template['duration'], 'max': template['duration']})
     require(limits['min'] <= cursor / 30 <= limits['max'], 'Use the recipe duration limits.')
+    if template['id']=='showcase-tour':
+        step=cursor/30/len(scenes)
+        require(4<=step<=7 and all(abs(s['out']-s['in']-step)<.001 for s in scenes),'Use equal four-to-seven-second showcase scenes.')
 
 
 def story_bookends(plan, website):
@@ -187,6 +190,10 @@ def compile_story(plan, template, assets, brand, format, inputs=None):
     if template['id'] == 'promo-offer':
         from .promo_reel import recipe_config
         timeline['promo_reel'] = recipe_config(plan, brand, inputs or {})
+    if template['id'] == 'showcase-tour':
+        from .showcase_reel import recipe_config
+        timeline['showcase_reel'] = recipe_config(plan, brand, inputs or {})
+        timeline.pop('website_qr',None)
     return timeline
 
 
@@ -302,7 +309,19 @@ class Director:
                 for index, scene in enumerate(fallback['scenes']):
                     scene['in'] = round(index * frames / len(fallback['scenes'])) / 30
                     scene['out'] = round((index + 1) * frames / len(fallback['scenes'])) / 30
-            validate_creative(fallback, template, asset_keys, language, copy)
+            if template_id != 'showcase-tour': validate_creative(fallback, template, asset_keys, language, copy)
+        if template_id == 'showcase-tour':
+            from .showcase_reel import seconds_per_photo
+            shorter=bool(re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短',change.casefold()))
+            step=seconds_per_photo(len(asset_keys),shorter)
+            if previous:
+                old_step=previous['scenes'][-1]['out']/len(asset_keys)
+                if shorter:require(old_step>4,'This carousel is already at four seconds per photo.')
+                elif 4<=old_step<=7:step=old_step
+            template=dict(template,duration=step*len(asset_keys),duration_range={'min':step*len(asset_keys),'max':step*len(asset_keys)})
+            for i,scene in enumerate(fallback['scenes']):scene['in'],scene['out']=i*step,(i+1)*step
+            if previous and not change and fallback==previous:
+                fallback['title']=next(label for label in LOCAL_COPY[language][:2] if label!=fallback['title'])
         self.state.initialize()
         text_selection = Selection.from_env('TEXT')
         offline_supported = not change or language_match or price_first or re.search(

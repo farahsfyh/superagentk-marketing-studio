@@ -164,6 +164,7 @@ class Content:
                 'countdown': ('countdown-score-v1', 'Countdown · original 100 BPM score'),
                 'event-recap': ('recap-score-v1', 'Event recap · original 120 BPM score'),
                 'promo-offer': ('promo-score-v1', 'Promo offer · original 120 BPM score'),
+                'showcase-tour': ('showcase-score-v1', 'Showcase tour · original 96 BPM score'),
             }
             with demo.lock:
                 history = demo.state['last_content_music']

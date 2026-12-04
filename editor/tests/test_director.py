@@ -81,15 +81,15 @@ class DirectorTest(unittest.TestCase):
                 if len(requests) == 1:
                     plan['scenes'][2]['asset_key'] = self.keys[0]
                 else:
-                    plan['scenes'][0]['out'] = 6
-                    plan['scenes'][1]['in'] = 6
+                    plan['scenes'][0]['out'] = 5
+                    plan['scenes'][1]['in'] = 5
             return plan
 
         with patch.object(Mock, 'generate_json', respond):
             result = self.generate()
         self.assertEqual(result['generation']['text_attempts'], ['invalid_output', 'accepted'])
         self.assertEqual(requests[1]['validation_error'], 'Invalid photo in scene 3.')
-        self.assertEqual(result['tracks']['image'][1]['start'], 6.0)
+        self.assertEqual(result['tracks']['image'][1]['start'], 5.0)
         self.assertEqual([row[2] for row in self.ledger()[-2:]], ['invalid_output', 'accepted'])
 
     def test_unsupported_facts_fall_back_and_cannot_reach_overlays(self):
@@ -172,7 +172,7 @@ class DirectorTest(unittest.TestCase):
         self.assertTrue(result['path'].is_file())
         self.assertTrue(result['thumbnail'].is_file())
         self.assertEqual((result['width'], result['height']), (360, 640))
-        self.assertAlmostEqual(result['duration'], 70, places=1)
+        self.assertAlmostEqual(result['duration'], 30, places=1)
 
 
 class LedgerTest(unittest.TestCase):
