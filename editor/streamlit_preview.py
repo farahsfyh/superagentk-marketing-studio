@@ -41,7 +41,15 @@ def main():
     # This hosted preview never reads production account credentials or publisher configuration.
     for purpose in ('TEXT','VISION','TTS'):os.environ['AUTOPILOT_'+purpose+'_PROVIDER']='mock'
     os.environ.pop('EDITOR_PUBLISHER_CONFIG',None)
-    st.markdown('<style>.block-container{max-width:none;padding:0 0 1rem}header[data-testid="stHeader"]{display:none}</style>',unsafe_allow_html=True)
+    st.markdown('''<style>
+      header[data-testid="stHeader"]{display:none}
+      [data-testid="stMain"]{overflow:hidden}
+      .block-container{max-width:none;padding:0!important;height:100dvh}
+      .block-container>[data-testid="stVerticalBlock"]{height:100%;gap:0}
+      .st-key-studio{flex:1;min-height:0}
+      .st-key-studio>div{height:100%}
+      .st-key-studio iframe{height:100%!important;display:block}
+    </style>''',unsafe_allow_html=True)
     st.caption('Review preview · Publishing is simulated. Uploaded files are temporary.')
     token=st.session_state.setdefault('review_token',secrets.token_urlsafe(24))
     with st.spinner('Preparing Brand Video Studio…'):
