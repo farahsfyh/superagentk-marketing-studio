@@ -112,7 +112,7 @@ def validate_creative(plan, template, keys, language, copy):
                 f'Include exactly the schema fields for scene {index}.')
         key = scene['asset_key']
         require(isinstance(key, str) and key in keys and key not in seen, f'Invalid photo in scene {index}.')
-        if template['id'] in ('showcase-tour', 'before-after', 'countdown'):
+        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap'):
             require(key == keys[index - 1], 'Keep the supplied photo order.')
         seen.add(key)
         start, end = frame(scene['in']), frame(scene['out'])
@@ -181,6 +181,9 @@ def compile_story(plan, template, assets, brand, format, inputs=None):
     if template['id'] == 'countdown':
         from .countdown_reel import recipe_config
         timeline['countdown_reel'] = recipe_config(plan, brand, inputs or {})
+    if template['id'] == 'event-recap':
+        from .recap_reel import recipe_config
+        timeline['recap_reel'] = recipe_config(plan, brand, inputs or {})
     return timeline
 
 
@@ -250,15 +253,15 @@ class Director:
         # Validate required inputs and photo count before a provider can be called.
         fill_prompt(template, brand, inputs, [{}] * len(asset_keys))
         inputs = {field['id']: inputs.get(field['id'], '').strip() for field in template['inputs']}
-        if template_id in ('before-after', 'countdown') and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
-            name, seconds = ('Before and after', '15.6') if template_id == 'before-after' else ('Countdown', '15')
+        if template_id in ('before-after', 'countdown', 'event-recap') and re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短', change.casefold()):
+            name, seconds = {'before-after': ('Before and after','15.6'), 'countdown': ('Countdown','15'), 'event-recap': ('Event recap','30')}[template_id]
             raise PlanError(f'{name} uses a fixed {seconds}-second beat edit. Choose another template for shorter cuts.')
         require(all(not value or text(value, 500) for value in inputs.values()),
                 'Keep each input to one line of 500 characters or fewer.')
         by_key = {asset['key']: asset for asset in assets}
         for key in asset_keys:
             asset = by_key.get(key, {})
-            require(asset.get('kind') == 'image' and not asset.get('unavailable')
+            require(asset.get('kind') in template['media'] and not asset.get('unavailable')
                     and self.demo.store.path(key).is_file(), 'Choose available uploaded photos.')
         if template_id == 'before-after':
             from .before_after_reel import validate_pair
@@ -275,6 +278,9 @@ class Director:
         if template_id == 'countdown':
             from .countdown_reel import validate_inputs
             validate_inputs(inputs, language)
+        if template_id == 'event-recap':
+            from .recap_reel import validate_inputs
+            validate_inputs(inputs)
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
         if previous:
             template = dict(template)
@@ -283,9 +289,9 @@ class Director:
                 template['duration_range'] = {'min': original_duration, 'max': original_duration}
             fallback, price_first = revision_defaults(
                 template, brand, inputs, previous, change, language, copy, fallback)
-            if template_id in ('before-after', 'countdown'):
+            if template_id in ('before-after', 'countdown', 'event-recap'):
                 # Regenerating an older slideshow must adopt the new fixed skill edit.
-                frames = 469 if template_id == 'before-after' else 450
+                frames = {'before-after':469,'countdown':450,'event-recap':900}[template_id]
                 template['duration_range'] = {'min': frames / 30, 'max': frames / 30}
                 for index, scene in enumerate(fallback['scenes']):
                     scene['in'] = round(index * frames / len(fallback['scenes'])) / 30
@@ -366,8 +372,10 @@ class Director:
                     status = 'cached'
                 else:
                     try:
+                        preview_key = assets[key].get('thumbnail') if assets[key]['kind']=='video' else key
+                        require(preview_key, 'A video thumbnail is required before planning.')
                         value = describe(self.state, workspace_id, selection.adapter(), assets[key],
-                                         self.demo.store.path(key))
+                                         self.demo.store.path(preview_key))
                         self.state.remember_photo(key, value)
                         status = 'described'
                     except (ModelError, PlanError) as error:

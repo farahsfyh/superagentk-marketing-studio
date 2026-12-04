@@ -17,7 +17,7 @@ function pickContentTemplate(template) {
   const kits = state.brand_kits || {};
   creation = {
     template, workspace: kits[profileWorkspaceId] ? profileWorkspaceId : Object.keys(kits)[0],
-    inputs: {}, keys: [], automatic: false, formats: ["9:16"], permission: false,
+    inputs: {}, keys: [], automatic: false, formats: [template.id === "event-recap" ? "16:9" : "9:16"], permission: false,
   };
   go("content-details");
 }
@@ -207,6 +207,7 @@ function appendTemplateField(parent, recipe, field, input) {
   }
   if (descriptions.length) input.setAttribute("aria-describedby", descriptions.join(" "));
   input.maxLength = (recipe.id === "before-after" && field.id === "change") || (recipe.id === "countdown" && field.id === "event") ? 72 : 500;
+  if (recipe.id === "event-recap" && field.id === "event") input.maxLength = 96;
   parent.append(group);
   return input;
 }
@@ -214,8 +215,9 @@ function appendTemplateField(parent, recipe, field, input) {
 function contentDetails() {
   const draft = creation;
   const recipe = draft.template;
+  const mixedMedia = recipe.media.includes("video");
   const kits = state.brand_kits || {};
-  append(app, heading("2. Add details and photos", recipe.name),
+  append(app, heading(mixedMedia ? "2. Add details and media" : "2. Add details and photos", recipe.name),
     button("Back to templates", () => go("content-templates"), "quiet"));
   if (!Object.keys(kits).length) {
     append(app, el("p", "Add a brand profile to reuse your business details and photo library."),
@@ -258,15 +260,16 @@ function contentDetails() {
   const { min, max } = recipe.photos;
   const library = kits[draft.workspace].profile.photo_library || [];
   const photos = el("fieldset", undefined, "content-photos");
-  append(photos, el("legend", "Photos"), el("p", min === max ? "Choose " + min + " photos."
-    : "Choose " + min + " to " + max + " photos."));
+  const mediaWord = mixedMedia ? "photos or video clips" : "photos";
+  append(photos, el("legend", mixedMedia ? "Photos and video clips" : "Photos"), el("p", min === max ? "Choose " + min + " " + mediaWord + "."
+    : "Choose " + min + " to " + max + " " + mediaWord + "."));
   if (recipe.photo_guidance) photos.append(el("p", recipe.photo_guidance, "template-photo-guidance"));
   const upload = el("input");
   upload.type = "file";
-  upload.accept = ".jpg,.jpeg,.png,.webp";
+  upload.accept = mixedMedia ? ".jpg,.jpeg,.png,.webp,.mp4,.mov" : ".jpg,.jpeg,.png,.webp";
   upload.multiple = true;
   upload.disabled = draft.automatic;
-  upload.setAttribute("aria-label", "Upload photos");
+  upload.setAttribute("aria-label", mixedMedia ? "Upload photos or video clips" : "Upload photos");
   upload.onchange = () => {
     const files = [...upload.files];
     upload.disabled = true;
@@ -274,7 +277,7 @@ function contentDetails() {
       const failures = [];
       const batch = files.slice(0, Math.max(0, max - draft.keys.length));
       for (const file of batch) {
-        try { draft.keys.push((await uploadAsset(file, "photo")).key); }
+        try { draft.keys.push((await uploadAsset(file, mixedMedia ? "media" : "photo")).key); }
         catch (error) { failures.push(file.name + " — " + error.message); }
       }
       if (screen === "content-details" && creation === draft) render();
@@ -346,6 +349,7 @@ function contentFormats() {
   const draft = creation;
   append(app, heading("3. Choose formats", draft.template.name), button("Back to photos", () => go("content-details"), "quiet"));
   const form = el("form", undefined, "content-form");
+  if (draft.template.id === "event-recap") form.append(el("p", "Designed for landscape (16:9). Other ratios fit the complete widescreen composition, keeping all text and people visible.", "template-guidance"));
   for (const [ratio, label] of [["9:16", "Vertical (9:16)"], ["4:5", "Portrait (4:5)"], ["1:1", "Square (1:1)"], ["16:9", "Landscape (16:9)"]]) {
     if (!draft.template.formats.includes(ratio)) continue;
     contentCheck(form, label, draft.formats.includes(ratio), checked => {

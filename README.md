@@ -40,7 +40,11 @@ The **Countdown** starter uses the supplied arch-reveal skill with a rolling
 calendar day, month/year and an original 100 BPM score. Give the occasion, date
 and one to four photos in story order.
 
-Both skills render locally and support all four formats, including 4:5. See the
+The **Event recap** starter mixes photos and muted clips using the supplied recap
+skill, with 120 BPM montages and fact-grounded optional quote/statistics cards.
+Its native layout is 16:9; other ratios fit the full widescreen composition.
+
+The skills render locally and support all four formats, including 4:5. See the
 [template notes](editor/LOCAL_DEMO.md).
 
 ## Create and schedule content
