@@ -1498,3 +1498,95 @@ button.template-use:hover:not(:disabled) { background: transparent; color: #091f
   cursor: default;
   opacity: .45;
 }
+
+
+/* Campaign setup uses the same field sizing and spacing as content/profile forms. */
+.campaign-page {
+  display: grid;
+  gap: 24px;
+  max-width: 1040px;
+}
+.campaign-page > .page-head { margin: 0; }
+.campaign-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.campaign-field > span { font-weight: 600; }
+.campaign-brand-field { width: 100%; max-width: 320px; }
+.campaign-page :is(.campaign-field, .template-input-field) :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.campaign-field textarea {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.65;
+}
+.campaign-form {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 28px;
+  min-width: 0;
+}
+.campaign-form > h2 { margin: 0; font-size: 22px; }
+.campaign-form > p { margin: -12px 0 0; color: var(--muted); font-size: 14px; }
+.campaign-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(140px, .65fr);
+  gap: 16px;
+}
+.campaign-schedule-weekly { grid-template-columns: minmax(0, 240px); }
+.campaign-form :is(.campaign-platforms, .campaign-templates) {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.campaign-form legend { padding: 0; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+.campaign-platform-options { display: flex; flex-wrap: wrap; gap: 12px; }
+.campaign-platform-options .content-check {
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  font-size: 13px;
+  cursor: pointer;
+}
+.campaign-platform-options .content-check:has(input:checked) { background: var(--mint); border-color: var(--green); }
+.campaign-platform-options input { margin: 0; width: 16px; height: 16px; flex-shrink: 0; }
+.campaign-template { border: 1px solid var(--line); border-radius: 9px; margin-bottom: 12px; }
+.campaign-template:last-child { margin-bottom: 0; }
+.campaign-template > summary { padding: 15px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.campaign-template[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.campaign-template > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.campaign-template > :last-child { margin-bottom: 16px; }
+.campaign-template > .content-check { margin-top: 12px; margin-bottom: 12px; font-size: 13px; }
+.campaign-template .template-guidance { font-size: 13px; }
+.campaign-permissions { display: grid; gap: 12px; font-size: 13px; }
+.campaign-permissions .content-check { align-items: flex-start; }
+.campaign-permissions input { margin-top: 4px; flex-shrink: 0; }
+.campaign-actions { margin: 0; padding-top: 20px; border-top: 1px solid var(--line); gap: 12px; }
+.campaign-actions > button { min-height: 44px; font-size: 13px; }
+@media (max-width: 640px) {
+  .campaign-form { padding: 20px; gap: 20px; }
+  .campaign-schedule { grid-template-columns: minmax(0, 1fr); }
+  .campaign-schedule-weekly, .campaign-brand-field { max-width: none; }
+  .campaign-platform-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campaign-platform-options .content-check { min-width: 0; }
+  .campaign-actions > button { flex: 1 1 100%; }
+}
+
+.campaign-page .campaign-template > .template-input-field { margin: 16px; }
