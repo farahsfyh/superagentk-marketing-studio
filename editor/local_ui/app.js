@@ -2,6 +2,13 @@
 (() => {
   if (window.parent === window || !location.pathname.includes('/component/')) return;
   const nativeFetch = window.fetch.bind(window);
+  const hostURL = new URL(new URLSearchParams(location.search).get('streamlitUrl') || location.origin+'/');
+  const hostedMedia = value => {
+    if(typeof value==='string' && value.startsWith('/media/')) return new URL(value.slice(1),hostURL).href;
+    if(Array.isArray(value)) return value.map(hostedMedia);
+    if(value && typeof value==='object') return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,hostedMedia(item)]));
+    return value;
+  };
   const queue = [];
   let pending = null, ready = false, media = {}, fonts = {};
   const send = (type, payload = {}) => parent.postMessage({isStreamlitMessage:true,type,...payload}, '*');
@@ -33,11 +40,11 @@
   addEventListener('message',event => {
     if(event.source!==parent || event.data?.type!=='streamlit:render') return;
     const args=event.data.args||{};
-    media=args.media||{};fonts=args.fonts||{};ready=true;
+    media=hostedMedia(args.media||{});fonts=hostedMedia(args.fonts||{});ready=true;
     const response=args.response;
     if(pending && response?.id===pending.request.id) {
       const current=pending;pending=null;
-      current.resolve(new Response(JSON.stringify(response.body),{status:response.status,headers:{'Content-Type':'application/json'}}));
+      current.resolve(new Response(JSON.stringify(hostedMedia(response.body)),{status:response.status,headers:{'Content-Type':'application/json'}}));
     }
     next();
   });
