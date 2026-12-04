@@ -1450,3 +1450,33 @@ button.template-use:hover:not(:disabled) { background: transparent; color: #091f
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+
+/* Keep the profile picker and navigation on the same control baseline. */
+.profile-toolbar {
+  width: 100%;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.profile-toolbar > .profile-field {
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+.profile-toolbar select,
+.profile-toolbar > button {
+  min-height: 44px;
+  margin: 0;
+}
+.profile-toolbar > button {
+  padding: 11px 16px;
+}
+@media (max-width: 520px) {
+  .profile-toolbar > .profile-field {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .profile-toolbar > button {
+    flex: 1 1 auto;
+  }
+}
