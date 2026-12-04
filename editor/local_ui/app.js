@@ -2010,6 +2010,14 @@ function renderJobs() {
   }
 }
 function render() {
+  app.classList.toggle("studio-home", screen === "home");
+  const navigation = {"brand-profiles": "brand-profile", "campaign-nav": "campaigns", "queue-nav": "content-queue", "content-settings": "settings"};
+  for (const [id, destination] of Object.entries(navigation)) {
+    const active = screen === destination;
+    $(id).classList.toggle("nav-active", active);
+    if (active) $(id).setAttribute("aria-current", "page");
+    else $(id).removeAttribute("aria-current");
+  }
   $("save").hidden = !["upload", "mode", "templates", "editor", "export", "template-preview"].includes(screen);
   renderToken++;
   app.replaceChildren();
