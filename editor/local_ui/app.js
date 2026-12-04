@@ -1,6 +1,6 @@
 /* Optional Streamlit review transport. The standalone app continues to use HTTP. */
 (() => {
-  if (window.parent === window || !location.pathname.startsWith('/component/')) return;
+  if (window.parent === window || !location.pathname.includes('/component/')) return;
   const nativeFetch = window.fetch.bind(window);
   const queue = [];
   let pending = null, ready = false, media = {}, fonts = {};
