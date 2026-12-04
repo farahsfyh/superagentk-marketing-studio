@@ -110,3 +110,5 @@ provider and social-account acceptance checks require configured credentials;
 a successful Mock receipt is not a confirmed real social post.
 
 Showcase Tour now uses the supplied carousel skill: 3–12 ordered photos, numbered steps, real brand CTA/contact and an original 96 BPM score. See `editor/LOCAL_DEMO.md`.
+
+Testimonial Quotes uses the supplied reel skill: verbatim quotes, optional attribution, paired photos, reading-time pacing and a branded end card with the original 96 BPM score. See `editor/LOCAL_DEMO.md`.

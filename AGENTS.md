@@ -57,3 +57,5 @@ SuperAgentK's marketing mini app. An SME gives its business context and photos *
 - Every new starter `promo-offer` generation/revision uses `skills/promo-reel/SKILL.md` via `editor.promo_reel`. Preserve complete offer terms and literal claim codes. Animate only an unambiguous supplied money/percentage amount, compute weekday chips from the selected date, and keep the ticket/CTA clear of client photos. Never reuse Show Unit sample facts.
 
 - Every new starter `showcase-tour` generation/revision uses `skills/showcase-reel/SKILL.md` through `editor.showcase_reel`. Keep selected photo order, one main scene per photo, full-image fitting and only actual client CTA/contact. Never import car-detailing sample claims or crop coordinates.
+
+- Every starter `testimonial-quote` generation/revision uses `skills/testimonial-reel/SKILL.md` via `editor.testimonial_reel`. Preserve full original quote text/language and supplied attribution independently of AI. Only explicit portrait/author pairing with permission is allowed; use context photos otherwise. Never reuse sample quotes, claims or people coordinates.

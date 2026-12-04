@@ -328,3 +328,14 @@ The starter Showcase Tour uses `skills/showcase-reel/SKILL.md` via `editor.showc
 Fill Brand profile's actual default CTA and website/WhatsApp/phone to add a closing button/contact. Empty fields are omitted and no sample facts are substituted. Complete client photos fit inside cards, preserving faces; the standalone example may use reviewed subject-specific pans. Native 16:9 is the default, and other ratios fit the full composition. Fonts and colours use the existing brand settings, with bundled font fallbacks and existing CJK discovery. No extra key/package or state migration. Timeline configuration is additive `showcase_reel.version = 1`.
 
 For the local gallery, install the approved sample as `showcase-tour.mp4` and a matching `showcase-tour.jpg` in the private `--template-previews` folder. Sample video, photos, sample configs and generated outputs remain outside Git.
+
+
+### Testimonial Quotes reel
+
+`skills/testimonial-reel/SKILL.md` is used through `editor.testimonial_reel` for every new generation/revision. Enter quote 1 and optionally quotes 2–3, each followed by an optional name/role field (60 characters). Original words, punctuation and language are kept; empty quotes are omitted. Limits are 30 words / 300 characters, including at most 90 Chinese characters per quote, and 90 seconds overall. Obtain a shorter genuine quote from its author if needed. Language changes affect titles only; the engine never translates/shortens quotations.
+
+Choose no more photos than completed quotes: one per quote, or fewer to repeat in order. Nonempty quotes pair cyclically with the selected photos. The required permission checkbox confirms rights and that any portrait shows the actual author; otherwise use products/places/general context. The Agent API's `permission: true` has the same meaning for testimonial jobs. Review each pairing before approving.
+
+The intro, alternating split-screen word reveals, attribution/counter and branded end card use the supplied calm 96 BPM score. Reading time follows quote length; beat boundaries are rounded to 30 fps frames. Full images are contained to avoid face crops; no sample focus coordinates. Native 16:9 is default; other ratios fit the complete landscape video. Add actual default CTA/contact and optional first claim in Brand profile for the end card. Missing fields stay absent. Real prepared transparent logos are composited only on that end card.
+
+No extra dependency/key or stored-state migration. Additive `testimonial_reel.version = 1` timeline data. Only this recipe supports six fields, to accommodate three genuine quotes and optional attribution. Font fallbacks are bundled and Chinese fonts use existing discovery. Install the private approved reference as `testimonial-quote.mp4` + `testimonial-quote.jpg` in `--template-previews`; reference media/configs/outputs are never committed.

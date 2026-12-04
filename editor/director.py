@@ -112,7 +112,7 @@ def validate_creative(plan, template, keys, language, copy):
                 f'Include exactly the schema fields for scene {index}.')
         key = scene['asset_key']
         require(isinstance(key, str) and key in keys and key not in seen, f'Invalid photo in scene {index}.')
-        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap', 'promo-offer'):
+        if template['id'] in ('showcase-tour', 'before-after', 'countdown', 'event-recap', 'promo-offer', 'testimonial-quote'):
             require(key == keys[index - 1], 'Keep the supplied photo order.')
         seen.add(key)
         start, end = frame(scene['in']), frame(scene['out'])
@@ -194,6 +194,9 @@ def compile_story(plan, template, assets, brand, format, inputs=None):
         from .showcase_reel import recipe_config
         timeline['showcase_reel'] = recipe_config(plan, brand, inputs or {})
         timeline.pop('website_qr',None)
+    if template['id']=='testimonial-quote':
+        from .testimonial_reel import recipe_config
+        timeline['testimonial_reel']=recipe_config(plan,brand,inputs or {})
     return timeline
 
 
@@ -294,6 +297,13 @@ class Director:
         if template_id == 'promo-offer':
             from .promo_reel import validate_inputs
             validate_inputs(inputs, language)
+        if template_id=='testimonial-quote':
+            from .testimonial_reel import validate_inputs,segments
+            quotes=validate_inputs(inputs)
+            require(len(asset_keys)<=len(quotes),'Choose one photo per quote, or fewer photos to reuse in order.')
+            require(not re.search(r'\b(shorter|shorten|briefer|translate|translation)\b|pendek|缩短|更短|翻译',change.casefold()),'Quotes stay verbatim and need their full reading time. Supply a shorter genuine quote to make a shorter video.')
+            duration=round(sum(s[2] for s in segments(inputs))*30)/30
+            template=dict(template,duration=duration,duration_range={'min':duration,'max':duration})
         fallback = rule_plan(template, brand, inputs, asset_keys, language, copy)
         if previous:
             template = dict(template)
@@ -309,7 +319,7 @@ class Director:
                 for index, scene in enumerate(fallback['scenes']):
                     scene['in'] = round(index * frames / len(fallback['scenes'])) / 30
                     scene['out'] = round((index + 1) * frames / len(fallback['scenes'])) / 30
-            if template_id != 'showcase-tour': validate_creative(fallback, template, asset_keys, language, copy)
+            if template_id not in ('showcase-tour','testimonial-quote'): validate_creative(fallback, template, asset_keys, language, copy)
         if template_id == 'showcase-tour':
             from .showcase_reel import seconds_per_photo
             shorter=bool(re.search(r'\b(shorter|shorten|briefer)\b|pendek|缩短|更短',change.casefold()))
@@ -320,6 +330,13 @@ class Director:
                 elif 4<=old_step<=7:step=old_step
             template=dict(template,duration=step*len(asset_keys),duration_range={'min':step*len(asset_keys),'max':step*len(asset_keys)})
             for i,scene in enumerate(fallback['scenes']):scene['in'],scene['out']=i*step,(i+1)*step
+            if previous and not change and fallback==previous:
+                fallback['title']=next(label for label in LOCAL_COPY[language][:2] if label!=fallback['title'])
+        if template_id=='testimonial-quote':
+            template=dict(template,duration_range={'min':duration,'max':duration})
+            for i,scene in enumerate(fallback['scenes']):
+                scene['in']=round(i*duration*30/len(asset_keys))/30
+                scene['out']=round((i+1)*duration*30/len(asset_keys))/30
             if previous and not change and fallback==previous:
                 fallback['title']=next(label for label in LOCAL_COPY[language][:2] if label!=fallback['title'])
         self.state.initialize()
