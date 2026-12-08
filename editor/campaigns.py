@@ -106,7 +106,11 @@ class Campaigns:
         require(set(platforms) <= set(defaults), 'Choose configured publishing platforms.')
         require(config.get('publisher') != 'sheet' or set(platforms) == set(defaults),
                 'Select every platform configured for this sheet workflow.')
-        available = {r['id']: r for r in load_recipes() if r['audience'] == 'starter'}
+        if payload.get('engine') == 'source-v1':
+            from .source_templates import catalog
+            available = {r['id']: {**r, 'inputs':[]} for r in catalog(brand)}
+        else:
+            available = {r['id']: r for r in load_recipes() if r['audience'] == 'starter'}
         selected = payload.get('templates')
         require(isinstance(selected, list) and selected and all(isinstance(k, str) and k in available
                 for k in selected) and len(set(selected)) == len(selected), 'Choose distinct campaign templates.')
@@ -154,6 +158,24 @@ class Campaigns:
             recipe = recipes[index % len(recipes)]
             proposed = inputs.get(recipe['id'], {})
             require(isinstance(proposed, dict), 'Enter reviewed inputs for each template.')
+            if recipe.get('engine') == 'source-v1':
+                prepared=self.demo.source_content.request({'workspace_id':workspace,'template':recipe['id'],'source_text':proposed.get('source_text',''),'asset_keys':proposed.get('asset_keys',[]),'chips':proposed.get('chips',{}),'permission':payload.get('permission')},validate_only=True)
+                if source=='weekly':
+                    require(prepared['chips'].get('ending')!='upcoming event','Use upcoming events in a manually reviewed campaign.')
+                    recent=self.recent_photos(workspace,day)|selected
+                    assets={asset['key']:asset for asset in self.demo.state['assets']}
+                    visual=[key for key in prepared['asset_keys'] if assets[key]['kind'] in ('image','video')]
+                    if recipe['id'] in ('screen-to-showcase','recap-story-arc'):
+                        fresh=[key for key in visual if key not in recent]
+                        remaining=sum(recipes[i % len(recipes)]['id']==recipe['id'] for i in range(index,len(days)))
+                        require(len(fresh)>=remaining,'Add enough fresh photos or recordings for each weekly post, or lower the posting frequency.')
+                        count=max(1,len(fresh)//remaining)
+                        prepared['asset_keys']=[key for key in prepared['asset_keys'] if key not in visual]+fresh[:count]
+                    else:
+                        require(not (set(visual) & recent), 'These weekly photos or recordings were used in the last 30 days. Choose fresh files or plan a reviewed campaign.')
+                selected.update(prepared['asset_keys'])
+                rows.append({'id':uuid4().hex,'engine':'source-v1','template':recipe['id'],'angle':recipe['name'],'inputs':proposed,'source_text':prepared['source_text'],'chips':prepared['chips'],'asset_keys':prepared['asset_keys'],'date':day.isoformat(),'deliveries':self.schedule(day,platforms,workspace),'status':'planned'})
+                continue
             values = {}
             for field in recipe['inputs']:
                 key = field['id']
@@ -202,6 +224,8 @@ class Campaigns:
         require(isinstance(workspace, str), 'Choose a Brand Profile.')
         brand = self.demo.brand_context(workspace)
         config, _ = self.demo.post_queue.settings(workspace)
+        if payload.get('engine') == 'source-v1':
+            require(payload.get('templates'),'Choose at least one template and add its source.')
         draft = interpret(payload, config.get('campaign_posts_per_week', 3))
         if 'promo-offer' in draft['templates'] and brand.get('default_cta'):
             promo = draft['inputs']['promo-offer']
@@ -274,8 +298,15 @@ class Campaigns:
                 # Weekly dates must not silently roll forward as offers or event dates.
                 require(all(not any(f['type'] == 'date' for f in r['inputs']) for r in recipes),
                         'Use dated offers and events in a manually reviewed campaign.')
+                if payload.get('engine')=='source-v1':
+                    for recipe in recipes:
+                        proposed=payload.get('inputs',{}).get(recipe['id'],{})
+                        require(isinstance(proposed,dict),'Add sources for each selected template.')
+                        prepared=self.demo.source_content.request({'workspace_id':workspace,'template':recipe['id'],'source_text':proposed.get('source_text',''),'asset_keys':proposed.get('asset_keys',[]),'chips':proposed.get('chips',{}),'permission':True},validate_only=True)
+                        require(prepared['chips'].get('ending')!='upcoming event','Use upcoming events in a manually reviewed campaign.')
                 rule = {key: copy.deepcopy(payload[key]) for key in (
                     'workspace_id', 'platforms', 'templates', 'rate', 'permission')}
+                if payload.get('engine') == 'source-v1':rule['engine']='source-v1'
                 rule['inputs'] = copy.deepcopy(payload.get('inputs', {}))
                 rule.update(brief='Weekly autopilot', enabled=True)
             else:
@@ -370,18 +401,17 @@ class Campaigns:
             try:
                 brand = demo.brand_context(workspace)
                 require(complete_brand(brand), 'Add the business name, description and language to the Brand Profile.')
-                current_keys = {photo['asset_key'] for photo in brand.get('photo_library', ())}
+                current_keys = ({asset['key'] for asset in demo.state['assets']} if row.get('engine')=='source-v1' else {photo['asset_key'] for photo in brand.get('photo_library', ())})
                 require(current_keys.issuperset(row['asset_keys']),
                         'A selected photo was removed from the Brand Profile library.')
                 require(all(datetime.fromisoformat(group['schedule_at']) > self.now()
                             for group in row['deliveries']), 'A planned publishing time has passed.')
                 row['status'] = 'queued'
-                demo.content.request({'workspace_id': workspace, 'template': row['template'],
-                                      'asset_keys': row['asset_keys'], 'inputs': row['inputs'],
-                                      'permission': True},
-                                     campaign={'id': plan['id'], 'row': row['id'],
-                                               'deliveries': row['deliveries'], 'source': plan['source'],
-                                               'angle': row['angle']})
+                campaign={'id':plan['id'],'row':row['id'],'deliveries':row['deliveries'],'source':plan['source'],'angle':row['angle']}
+                if row.get('engine')=='source-v1':
+                    demo.source_content.request({'workspace_id':workspace,'template':row['template'],'source_text':row['source_text'],'chips':row['chips'],'asset_keys':row['asset_keys'],'permission':True},campaign=campaign)
+                else:
+                    demo.content.request({'workspace_id':workspace,'template':row['template'],'asset_keys':row['asset_keys'],'inputs':row['inputs'],'permission':True},campaign=campaign)
             except OSError:
                 row['status'] = 'waiting'
                 raise

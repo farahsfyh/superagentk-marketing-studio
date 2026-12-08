@@ -1,3 +1,4 @@
+function languageName(value){return ({en:'English',ms:'Malay',zh:'Chinese',bilingual:'Bilingual (two languages)'})[value]||String(value);}
 let creation = null;
 let returnToCreation = false;
 let resultId = null;
@@ -10,10 +11,13 @@ const contentStatuses = {
 };
 
 function contentStatus(item) {
+  if(item.engine==="custom-v1" && item.progress==="awaiting_approval")return "Review enhanced prompt";
+  if(item.engine === "source-v1" && item.progress === "rendering" && item.render_progress) return "Rendering · "+item.render_progress.done+" / "+item.render_progress.total+" frames";
   return contentStatuses[item.status] || contentStages[item.progress] || "Ready for review";
 }
 
 function pickContentTemplate(template) {
+  if(template.engine === "source-v1") return pickSourceTemplate(template);
   const kits = state.brand_kits || {};
   creation = {
     template, workspace: kits[profileWorkspaceId] ? profileWorkspaceId : Object.keys(kits)[0],
@@ -56,7 +60,7 @@ function contentGallery() {
       video.src = template.preview.video;
       video.poster = template.preview.poster;
       video.muted = video.loop = video.playsInline = true;
-      video.preload = "none";
+      video.preload = "metadata";
       video.tabIndex = 0;
       video.setAttribute("aria-label", template.name + " muted sample");
       card.onpointerenter = video.onfocus = () => video.play().catch(() => {});
@@ -67,7 +71,7 @@ function contentGallery() {
     } else card.append(templateCover(template));
     const body = el("div", undefined, "card-body");
     const heading = el("div", undefined, "template-card-heading");
-    append(heading, el("h3", template.name), el("span", template.id === "testimonial-quote" ? "Length fits quotes" : template.id === "showcase-tour" ? "12–48s" : Number(template.duration.toFixed(1)) + "s", "template-duration"));
+    append(heading, el("h3", template.name), el("span", template.engine === "source-v1" ? "15–60s" : template.id === "testimonial-quote" ? "Length fits quotes" : template.id === "showcase-tour" ? "12–48s" : Number(template.duration.toFixed(1)) + "s", "template-duration"));
     append(body, heading, el("p", template.description));
     const choose = button("Use template", () => pickContentTemplate(template), "template-use");
     choose.setAttribute("aria-label", "Use " + template.name);
@@ -77,6 +81,7 @@ function contentGallery() {
     body.append(choose);
     grid.append(append(card, body));
   }
+  if(state.custom_version && typeof customEntry==='function')grid.append(customEntry());
   return grid;
 }
 
@@ -119,19 +124,19 @@ function contentHome() {
   const title = el("h1");
   append(title, el("span", "Your next great post"), el("em", "starts here."));
   append(copy, el("span", "YOUR CONTENT, ON AUTOPILOT", "hero-eyebrow"), title,
-    el("p", "Bring your photos. Pick a look. Make a video that feels like your brand."));
+    el("p", "Bring a link, document, recording or photos. Choose a template and make a video that feels like your brand."));
   const actions = el("div", undefined, "studio-hero-actions");
   const create = button("Create content", () => go("content-templates"), "primary hero-create");
   const arrow = el("span", "↗");
   arrow.setAttribute("aria-hidden", "true");
   create.append(arrow);
-  actions.append(create);
+  actions.append(create, button("Open Library", () => go("content-library"), "quiet"));
   if (state.campaign_version) actions.append(button("Plan a campaign", () => go("campaigns"), "hero-campaign"));
   copy.append(actions);
   const steps = el("ol", undefined, "hero-steps");
   for (const [index, [name, detail]] of [
     ["Pick your look", "A template for every kind of story."],
-    ["Make it your brand", "Your photos, colours and voice."],
+    ["Make it your brand", "Your sources, colours and voice."],
     ["Review. Then share.", "Captions and a video, together."],
   ].entries()) {
     const item = el("li");
@@ -150,7 +155,7 @@ function contentHome() {
   }
   const templateHeading = el("div", undefined, "studio-section-heading");
   append(templateHeading, el("h2", "A little inspiration. A lot of possibility."),
-    el("span", starterTemplates.length + " templates · Your real photos"));
+    el("span", starterTemplates.length + " templates · Your real sources"));
   append(app, templateHeading, contentGallery(), el("h2", "Your content", "section-head"));
   const recent = el("div", undefined, "recent-grid");
   recent.id = "recent-content";
@@ -217,6 +222,7 @@ function appendTemplateField(parent, recipe, field, input) {
 }
 
 function contentDetails() {
+  if(creation?.template.engine === "source-v1") return sourceDetails();
   const draft = creation;
   const recipe = draft.template;
   const mixedMedia = recipe.media.includes("video");
@@ -388,6 +394,8 @@ function refreshContentResult() {
   if (!panel || !item) return;
   const readyJobs = new Map(state.jobs.filter(job => job.content_id === item.id && job.result)
     .map(job => [job.id, job.result]));
+  if(item.engine === "custom-v1") return customResult(panel,item,readyJobs);
+  if(item.engine === "source-v1") return sourceResult(panel,item,readyJobs);
   const signature = JSON.stringify([item.id, item.status, item.progress, item.error, readyJobs.size, item.captions, item.post_results, item.post_error]);
   if (panel.dataset.signature === signature) return;
   panel.dataset.signature = signature;
@@ -452,6 +460,16 @@ function refreshContentResult() {
     })));
   }
   if (copy.childElementCount) panel.append(copy);
+  panel.append(el("p", "This video uses a retired template. Its original video and profile snapshot are preserved."));
+  const migration=state.template_migrations?.[item.template];
+  for(const id of migration?.templates||[migration?.template].filter(Boolean)){
+    const replacement=starterTemplates.find(t=>t.id===id);
+    if(replacement)panel.append(button('Create a new '+replacement.name,()=>{
+      pickSourceTemplate(replacement);creation.keys=[...(item.asset_keys||[])];creation.source_text=Object.entries(item.inputs||{}).map(([k,v])=>k+': '+v).join('\n');
+      if(migration.ending)creation.chips.ending=migration.ending;render();
+    },'quiet'));
+  }
+  return;
   const actions = el("div", undefined, "content-actions");
   const changeBox = el("input");
   changeBox.type = "text";
@@ -490,13 +508,15 @@ function refreshContentResult() {
 }
 
 function renderContentScreen() {
+  if(screen==="content-library")return videoLibrary();
+  if(screen==="content-custom")return customForm();
   if (screen === "content-queue") {
     const panel = el("section");
     panel.id = "content-queue";
     app.append(panel);
     return refreshQueue();
   }
-  if (screen === "content-templates") return append(app, heading("1. Pick a template", "Choose a story for your photos."), contentGallery());
+  if (screen === "content-templates") return append(app, heading("1. Pick a template", "Choose a template, add a source and make it yours."), contentGallery());
   if (screen === "content-details") return contentDetails();
   if (screen === "content-formats") return contentFormats();
   if (screen === "content-result") {
@@ -506,7 +526,12 @@ function renderContentScreen() {
     app.append(panel);
     return refreshContentResult();
   }
-  append(app, heading("Settings", "Choose which editing tools appear in your workspace."));
+  append(app, heading("Settings", "Manage your source-based video workspace."));
+  const overview=el('section',undefined,'content-panel settings-overview');
+  append(overview,el('h2','Create with your real sources'),el('p','Use websites, documents, screenshots, recordings or event media. Each template has its own source requirements and video settings.'),button('Browse templates',()=>go('content-templates'),'primary'));
+  const branding=el('section',undefined,'content-panel settings-overview');append(branding,el('h2','Brand defaults'),el('p','New videos use the selected profile’s colours, logo, tone, language and call to action. Saved videos and revisions keep their original profile snapshot.'),button('Manage brand profiles',()=>$('brand-profiles').click(),'quiet'));
+  const speech=el('section',undefined,'content-panel settings-overview');append(speech,el('h2','Language, speech and privacy'),el('p','Choose English, Malay, Chinese or bilingual in Video settings. Talking-head recordings use word-level transcription; you can correct the text in the result. Screen auto-blur is on by default.'),el('p','Mock keeps source wording and uses a timing tone for voiceover. Spoken narration and bilingual translation need a configured provider.','muted'));
+  append(app,overview,branding,speech,el('h2','Advanced tools'));
   contentCheck(app, "Show Advanced edit", Boolean(state.settings?.advanced_editor), value => contentAction(async () => {
     try { state.settings = await api("/api/settings", { advanced_editor: value }); }
     finally { if (screen === "settings") render(); }
@@ -646,7 +671,7 @@ function refreshQueue() {
   const options = state.publishing_options || {};
   const signature = JSON.stringify([
     items.map(item => [item.id, item.status, item.progress, item.schedule_at, item.post_attempts,
-      item.post_results, item.post_error, item.creative_plan?.title]),
+      item.post_results, item.post_error, item.creative_plan?.title, item.render_progress, item.stage]),
     options, queueDateKey(queueMonth), queueDay,
   ]);
   if (panel.dataset.signature === signature) return;
@@ -672,6 +697,12 @@ function refreshQueue() {
     const meta = [state.brand_kits[item.workspace_id]?.profile?.business_name, contentStatus(item)];
     if (item.schedule_at) meta.push(new Date(item.schedule_at).toLocaleString());
     append(card, open, el("p", meta.filter(Boolean).join(" · ")), queueReceipt(item));
+    if(item.engine==='source-v1'||item.engine==='custom-v1'){
+      const template=starterTemplates.find(t=>t.id===item.template);card.append(el('small',[item.engine==='custom-v1'?'From scratch':template?.name,item.chips?.size,item.chips?.length].filter(Boolean).join(' · '),'queue-template-meta'));
+      if(contentStages[item.progress]){card.append(el('p',item.stage||contentStatus(item)));if(item.render_progress){const progress=el('progress');progress.max=item.render_progress.total;progress.value=item.render_progress.done;progress.setAttribute('aria-label','Frames rendered');append(card,progress,el('small',item.render_progress.done+' / '+item.render_progress.total+' frames'));}}
+      if(item.error)card.append(el('p',item.error,'source-inline'));
+    }else card.append(el('small','Saved video · original template','muted'));
+
     const change = (action, payload = {}) => contentAction(async () => {
       const changed = await api("/api/queue/" + action, { id: item.id, ...payload });
       if (action === "delete") delete state.content_items[item.id];
@@ -699,5 +730,162 @@ function refreshQueue() {
     }
     append(card, actions);
     panel.append(card);
+  }
+}
+
+
+// Source-first template flow. The old recipes remain available only to saved videos.
+function pickSourceTemplate(template) {
+  const workspace=Object.keys(state.brand_kits||{}).find(id=>id===profileWorkspaceId)||Object.keys(state.brand_kits||{})[0];
+  creation={template,workspace,source_text:'',keys:[],chips:{...template.defaults},permission:false};
+  applySourceProfile();
+  if(template.id==='story-from-website'){const website=state.brand_kits[workspace]?.profile?.contact?.website||'';if(website)creation.source_text=/^https?:\/\//i.test(website)?website:'https://'+website;}
+  go('content-details');
+}
+function applySourceProfile(){
+  const profile=state.brand_kits[creation.workspace]?.profile||{};
+  if(profile.languages?.length)creation.chips.lang=profile.languages[0];
+  creation.chips.tone=({playful:'funny',professional:'bold',friendly:'heartwarming',premium:'dramatic',bold:'bold'})[profile.tone]||creation.chips.tone;
+}
+function sourceDetails(){
+  const draft=creation, template=draft.template;
+  append(app,heading(template.name,'Add your source, choose a look, and generate.'));
+  const form=el('form',undefined,'source-create');form.noValidate=true;
+  const profile=el('select');profile.required=true;profile.setAttribute('aria-label','Brand profile');
+  for(const [id,kit] of Object.entries(state.brand_kits||{})){const option=el('option',kit.profile?.business_name||kit.name);option.value=id;profile.append(option);}
+  profile.value=draft.workspace||'';profile.onchange=()=>{draft.workspace=profile.value;applySourceProfile();render();};
+  form.append(labeledControl('Brand profile',profile));
+  const box=el('textarea');box.required=true;box.rows=5;box.maxLength=100000;box.value=draft.source_text;box.placeholder=template.required_prompt;
+  box.setAttribute('aria-label','Source input');box.oninput=()=>draft.source_text=box.value;
+  const inputGroup=el('section',undefined,'source-input');append(inputGroup,labeledControl('Paste a link or text, or upload files',box));
+  const upload=el('input');upload.type='file';upload.multiple=true;upload.accept='.pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.mp3,.wav,.m4a,.ogg';upload.setAttribute('aria-label','Upload source files or music');
+  upload.onchange=()=>contentAction(async()=>{const failures=[];for(const file of [...upload.files]){try{draft.keys.push((await uploadAsset(file,'source')).key);}catch(error){failures.push(file.name+' — '+error.message);}}render();if(failures.length){const message=el('p',failures.join(' · '),'source-inline');message.setAttribute('role','alert');app.prepend(message);}});inputGroup.append(upload);
+  const files=el('ol',undefined,'source-files');
+  draft.keys.forEach((key,i)=>{const asset=state.assets.find(a=>a.key===key);const row=el('li');append(row,el('span',asset?.name||key),button('↑',()=>{if(i){[draft.keys[i-1],draft.keys[i]]=[key,draft.keys[i-1]];render();}},'quiet'),button('↓',()=>{if(i<draft.keys.length-1){[draft.keys[i],draft.keys[i+1]]=[draft.keys[i+1],key];render();}},'quiet'),button('Remove',()=>{draft.keys.splice(i,1);render();},'quiet'));files.append(row);});inputGroup.append(files);
+  const library=state.brand_kits[draft.workspace]?.profile?.photo_library||[];
+  if(library.length){const sourceLibrary=el('details',undefined,'source-library');sourceLibrary.append(el('summary','Use brand photos'));const choices=el('div',undefined,'source-library-grid');library.forEach(photo=>{const asset=state.assets.find(a=>a.key===photo.asset_key);if(!asset)return;const choice=el('label',undefined,'source-library-choice');const image=el('img');image.src=mediaURL(asset.key);image.alt=asset.name;image.loading='lazy';const check=el('input');check.type='checkbox';check.checked=draft.keys.includes(asset.key);check.onchange=()=>{draft.keys=check.checked?[...new Set([...draft.keys,asset.key])]:draft.keys.filter(k=>k!==asset.key);render();};append(choice,image,check,el('span',asset.name));choices.append(choice);});append(sourceLibrary,choices);inputGroup.append(sourceLibrary);}
+  inputGroup.append(el('p','Files stay in this local project. Order photos and clips with the arrows. Add your own music as an audio file.','muted'));
+  form.append(inputGroup);
+  const chips=el('div',undefined,'source-chips');
+
+  for(const [key,values] of Object.entries(template.chips)){
+    const select=el('select');select.setAttribute('aria-label',sourceChipLabels[key]||key);
+    values.forEach((value,i)=>{const option=el('option',key==='lang'?languageName(value):typeof value==='boolean'?(value?'On':'Off'):String(value));option.value=String(i);select.append(option);});
+    select.value=String(values.indexOf(draft.chips[key]));select.onchange=()=>draft.chips[key]=values[Number(select.value)];chips.append(labeledControl(sourceChipLabels[key]||key,select));
+  }
+  form.append(chips);
+  contentCheck(form,'I have permission to use these files, music and any visible people.',draft.permission,value=>draft.permission=value);
+  const notice=el('p',undefined,'source-inline');notice.setAttribute('role','status');form.append(notice);
+  const generate=el('button','Generate');generate.type='submit';generate.className='primary';
+  const surprise=button('🎲 Surprise me',()=>submit(true),'quiet');
+  async function submit(variations=false){
+    notice.textContent='';
+    await contentAction(async()=>{
+      try {
+        const payload={template:template.id,workspace_id:draft.workspace,source_text:draft.source_text,asset_keys:draft.keys,chips:draft.chips,permission:draft.permission};
+        const jobs=[];
+        for(let i=0;i<(variations?3:1);i++){const next=await api('/api/source-content',{...payload,variation:i});state.content_items[next.id]=next;jobs.push(next);}
+        if(variations){draft.variations=jobs.map(j=>j.id);sourceVariations=draft.variations;}
+        showContent(jobs[0].id);
+      }catch(error){notice.textContent=error.message;}
+    });
+  }
+  form.onsubmit=event=>{event.preventDefault();submit();};append(form,append(el('div',undefined,'content-actions'),generate,surprise));app.append(form);
+}
+let sourceVariations=[];
+function sourceResult(panel,item,readyJobs){
+  panel.classList.add('source-result');
+  const signature=JSON.stringify([item.id,item.progress,item.status,item.stage,item.render_progress,item.captions,item.error,readyJobs.size]);
+  if(panel.dataset.signature===signature)return;panel.dataset.signature=signature;panel.replaceChildren();
+  const header=el('header',undefined,'source-result-header');
+  append(header,heading(item.creative_plan?.title||'Your video',item.progress==='ready'?'Ready for review':item.stage||contentStatus(item)));panel.append(header);
+  const recipe=starterTemplates.find(template=>template.id===item.template);
+  header.append(el('p',[item.brand_snapshot?.business_name,recipe?.name,item.chips?.size,item.chips?.style].filter(Boolean).join(' · '),'muted'));
+  if(item.config?.voiceover_preview)panel.append(el('p','Mock voiceover uses a timing tone. Select a speech provider for spoken narration.','muted'));
+  if(item.config?.translation_pending)panel.append(el('p','Mock preview keeps the original wording. Connect an AI text service to generate the second language.','muted'));
+  if(sourceVariations.includes(item.id)){
+    const options=el('nav',undefined,'content-actions');sourceVariations.forEach((id,i)=>options.append(button('Variation '+(i+1),()=>showContent(id),'quiet')));panel.append(options);
+  }
+  if(contentStages[item.progress]){
+    const meter=el('progress');meter.setAttribute('aria-label',item.stage||contentStatus(item));
+    if(item.render_progress){meter.max=item.render_progress.total;meter.value=item.render_progress.done;panel.append(el('p',item.render_progress.done+' / '+item.render_progress.total+' frames'));}
+    panel.append(meter);return;
+  }
+  if(item.progress==='failed'){panel.append(el('p',item.error));panel.append(button('Retry',()=>contentAction(async()=>{const next=await api('/api/source-content',{id:item.id});state.content_items[next.id]=next;showContent(next.id);})));return;}
+  const layout=el('div',undefined,'source-result-grid');
+  const preview=el('section',undefined,'source-result-section source-preview-section');
+  preview.append(el('h2','Video preview'));
+  for(const result of readyJobs.values()){
+    const frame=el('div',undefined,'source-video-frame');
+    const video=el('video');video.controls=video.playsInline=true;video.preload='metadata';video.src=mediaURL(result.video_key);video.poster=mediaURL(result.thumbnail_key);video.className='source-result-video';frame.append(video);preview.append(frame);
+    const download=el('a','Download MP4','source-download');download.href=video.src;download.download='brand-video.mp4';preview.append(download);
+  }
+  const captions=el('section',undefined,'source-result-section source-caption-section');
+  captions.append(el('h2','Social captions'));
+  for(const [key,label] of [['caption_long','Long caption'],['caption_short','Short caption']]){
+    const field=el('div',undefined,'source-caption-field');
+    const box=el('textarea');box.rows=key==='caption_long'?8:4;box.value=item.captions[key]||'';box.readOnly=true;box.setAttribute('aria-label',label);
+    field.append(labeledControl(label,box));
+    if(key==='caption_short')field.append(el('small',box.value.length+' / 280 characters','source-character-count'));
+    captions.append(field);
+  }
+  append(layout,preview,captions);panel.append(layout);
+  const editor=el('section',undefined,'source-result-section source-json-section');
+  append(editor,el('h2','Edit video content'),el('p','Correct the wording below, then re-render to create an updated video.','muted'));
+  const json=el('textarea');json.rows=14;json.value=JSON.stringify(item.config.content,null,2);json.spellcheck=false;json.setAttribute('aria-label','Content JSON');editor.append(labeledControl('Content JSON',json));
+  const notice=el('p',undefined,'source-inline');notice.setAttribute('role','status');editor.append(notice);
+  const actions=el('div',undefined,'source-result-actions');
+  actions.append(button('Re-render',()=>contentAction(async()=>{try{const content=JSON.parse(json.value);const next=await api('/api/source-content',{id:item.id,content});state.content_items[next.id]=next;showContent(next.id);}catch(error){notice.textContent=error.message;}}),'quiet'));
+  if(item.status==='draft')actions.append(button('Approve',()=>contentAction(async()=>{state.content_items[item.id]=await api('/api/content/approve',{id:item.id});go('content-queue');}),'primary'));
+  editor.append(actions);panel.append(editor);
+  const sourceList=el('details',undefined,'source-result-section source-evidence');append(sourceList,el('summary','Sources'),el('pre',(item.evidence||[]).map(e=>e.source).join('\n')));panel.append(sourceList);
+}
+
+const sourceChipLabels={highlight:'Highlight',format:'Quiz format',difficulty:'Difficulty',audience:'Audience',device:'Device',callouts:'Callouts',emoji:'Emoji',motion:'Photo motion',ending:'Ending',size:'Size',length:'Length',tone:'Tone',pace:'Pace',style:'Style',lang:'Language',music:'Music',hero:'Hero',setting:'Setting',chartStyle:'Chart style',hideExactRM:'Hide exact RM',autoBlur:'Auto-blur',captionStyle:'Caption style',cutPace:'Cut pace',revealStyle:'Reveal style',voiceover:'Voiceover',dateStamp:'Date stamp',musicMood:'Music mood'};
+
+
+let librarySearch = "";
+let libraryBrand = "";
+function videoLibrary() {
+  append(app, heading("Library", "Your finished videos, ready to watch, review and download. Videos are stored in this local workspace."));
+  const tools = el('div', undefined, 'video-library-tools');
+  const search = el('input'); search.type = 'search'; search.placeholder = 'Search videos or templates'; search.value = librarySearch;
+  search.oninput = () => { librarySearch = search.value; refreshVideoLibrary(); };
+  const brand = el('select'); brand.append(new Option('All brands', ''));
+  for (const [id, kit] of Object.entries(state.brand_kits || {})) brand.append(new Option(kit.profile?.business_name || kit.name || id, id));
+  brand.value = libraryBrand;
+  brand.onchange = () => { libraryBrand = brand.value; refreshVideoLibrary(); };
+  append(tools, labeledControl('Find a video', search), labeledControl('Brand profile', brand));
+  const grid = el('div', undefined, 'video-library-grid'); grid.id = 'video-library-grid';
+  append(app, tools, grid); refreshVideoLibrary();
+}
+function refreshVideoLibrary() {
+  const grid = $('video-library-grid'); if (!grid) return;
+  const entries = Object.values(state.content_items || {}).reverse().map(item => ({item, jobs: state.jobs.filter(job => job.content_id === item.id && job.result?.video_key)})).filter(entry => entry.jobs.length);
+  const signature = JSON.stringify([librarySearch, libraryBrand, entries.map(({item,jobs}) => [item.id,item.status,item.creative_plan?.title,jobs.map(j=>j.result.video_key)])]);
+  if (grid.dataset.signature === signature) return;
+  grid.dataset.signature = signature; grid.replaceChildren();
+  const matches = entries.filter(({item}) => {
+    const name = starterTemplates.find(t=>t.id===item.template)?.name || item.template || 'Custom video';
+    return (!libraryBrand || item.workspace_id === libraryBrand) && [item.creative_plan?.title,name,item.brand_snapshot?.business_name].join(' ').toLowerCase().includes(librarySearch.toLowerCase());
+  });
+  if (!matches.length) {
+    const empty = el('section', undefined, 'content-empty');
+    append(empty, el('h2', entries.length ? 'No matching videos' : 'Your library starts here'), el('p', entries.length ? 'Try a different search or brand profile.' : 'Finished videos appear here automatically after rendering.'), button('Create a video',()=>go('content-templates'),'primary')); grid.append(empty);
+  }
+  for (const {item,jobs} of matches) {
+    const card = el('article', undefined, 'video-library-card');
+    const name = item.creative_plan?.title || starterTemplates.find(t=>t.id===item.template)?.name || 'Custom video';
+    const video = el('video'); video.controls = video.playsInline = true; video.preload = 'none'; video.src = mediaURL(jobs[0].result.video_key);
+    if(jobs[0].result.thumbnail_key) video.poster = mediaURL(jobs[0].result.thumbnail_key);
+    video.setAttribute('aria-label', name);
+    const body = el('div',undefined,'video-library-body');
+    append(body, el('h2',name), el('p',item.brand_snapshot?.business_name || 'Brand video','muted'), el('span',contentStatus(item),'pill'));
+    const actions = el('div',undefined,'content-actions'); actions.append(button('View details',()=>showContent(item.id),'quiet'));
+    for (const job of jobs) {
+      const link = el('a',jobs.length>1 ? 'Download '+(job.ratio || job.result.ratio || 'MP4') : 'Download MP4','source-download');
+      link.href = mediaURL(job.result.video_key); link.download = name.replace(/[^a-z0-9 -]/gi,'').trim()+'.mp4'; actions.append(link);
+    }
+    body.append(actions); append(card,video,body); grid.append(card);
   }
 }

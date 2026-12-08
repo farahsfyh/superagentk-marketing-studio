@@ -104,6 +104,13 @@ class Demo:
         migrate_queue(self.state)
         self.post_queue = PostQueue(self)
         self.content = Content(self)
+        from .source_templates import migrate
+        from .source_content import SourceContent
+        migrate(self.state)
+        self.source_content = SourceContent(self)
+        from .custom_studio import CustomStudio, migrate as migrate_custom
+        migrate_custom(self.state)
+        self.custom_studio = CustomStudio(self)
         migrate_campaigns(self.state)
         self.campaigns = Campaigns(self)
         self.save()
@@ -155,11 +162,15 @@ class Demo:
     def template_catalog(self, advanced=False):
         with self.lock:
             audience = 'advanced' if advanced else 'starter'
-            templates = [public_recipe(recipe) for recipe in load_recipes() if recipe['audience'] == audience]
+            if not advanced:
+                from .source_templates import catalog
+                templates = catalog()
+            else:
+                templates = [public_recipe(recipe) for recipe in load_recipes() if recipe['audience'] == audience]
             previews = self.state.get('template_previews', {})
             for recipe in templates:
                 if not advanced:
-                    recipe.pop('modes')
+                    recipe.pop('modes', None)
                 ids = [recipe['id']]
                 if recipe['id'] in STARTER_PREVIEW_FALLBACKS:
                     ids.append(STARTER_PREVIEW_FALLBACKS[recipe['id']])
@@ -429,6 +440,8 @@ def handler(demo, *, workspaces=None):
                         return self.agent_error(error)
                 if route == '/api/catalog':
                     return self.reply(200, {'templates': demo.template_catalog()})
+                if route == '/api/catalog/legacy':
+                    return self.reply(200, {'templates':[public_recipe(r) for r in load_recipes() if r['audience']=='starter']})
                 if route == '/api/catalog/advanced':
                     return self.reply(200, {'templates': demo.template_catalog(advanced=True), 'modes': MODES, 'palettes': PALETTES,
                                             'fonts': [{'id': f['id'], 'name': f['name']} for f in fonts().values()],
@@ -451,7 +464,7 @@ def handler(demo, *, workspaces=None):
                     require(key in allowed, 'Unknown media.')
                     path = demo.store.path(key)
                 else:
-                    require(route in ('/', '/app.js', '/brand-profile.js', '/content.js', '/campaigns.js', '/style.css'), 'Unknown page.')
+                    require(route in ('/', '/app.js', '/brand-profile.js', '/content.js', '/campaigns.js', '/custom.js', '/style.css', '/brand-video-studio-logo.png'), 'Unknown page.')
                     path = Path(__file__).parent / 'local_ui' / ('index.html' if route == '/' else route[1:])
                 return self.send_file(path, ranged=route.startswith('/media/'))
             except (ValueError, OSError) as error:
@@ -515,7 +528,7 @@ def handler(demo, *, workspaces=None):
                     require(0 < length <= 100 * 1024 * 1024, 'Upload a file up to 100 MB.')
                     return self.upload(demo, route, length)
                 require(route.path in ('/api/previews', '/api/projects', '/api/exports', '/api/timeline', '/api/brand-kits', '/api/brand-profiles', '/api/transcriptions',
-                                       '/api/content', '/api/content/approve', '/api/content/rewrite-caption',
+                                       '/api/custom-content', '/api/source-content', '/api/content', '/api/content/approve', '/api/content/rewrite-caption',
                                        '/api/queue/schedule', '/api/queue/unschedule', '/api/queue/delete',
                                        '/api/campaigns', '/api/campaigns/suggest', '/api/campaigns/generate', '/api/campaigns/rule',
                                        '/api/campaigns/dry-run', '/api/settings'), 'Unknown operation.')
@@ -528,6 +541,10 @@ def handler(demo, *, workspaces=None):
                                  '/api/campaigns/rule': demo.campaigns.rule,
                                  '/api/campaigns/dry-run': demo.campaigns.dry_run}[route.path]
                     return self.reply(200, operation(plan))
+                if route.path == '/api/custom-content':
+                    return self.reply(202, demo.custom_studio.request(plan))
+                if route.path == '/api/source-content':
+                    return self.reply(202, demo.source_content.request(plan))
                 if route.path == '/api/content':
                     return self.reply(202, demo.content.request(plan))
                 if route.path == '/api/content/rewrite-caption':
@@ -593,7 +610,7 @@ def handler(demo, *, workspaces=None):
         def upload(self, selected, route, length, *, agent=False):
             name = parse_qs(route.query).get('name', ['upload'])[0]
             suffix = Path(name).suffix.lower()
-            require(suffix in ('.mp4', '.mov', '.jpg', '.jpeg', '.png', '.webp', '.ttf', '.otf', '.mp3', '.wav', '.m4a', '.ogg'), 'Use photos, MP4/MOV clips, music or a TTF/OTF font.')
+            require(suffix in ('.mp4', '.mov', '.webm', '.pdf', '.docx', '.xlsx', '.csv', '.txt', '.jpg', '.jpeg', '.png', '.webp', '.ttf', '.otf', '.mp3', '.wav', '.m4a', '.ogg'), 'Use photos, MP4/MOV clips, music or a TTF/OTF font.')
             role = parse_qs(route.query).get('role')
             if agent:
                 require(role in (None, ['photo']), 'Agent uploads only accept photos.')
@@ -614,7 +631,7 @@ def handler(demo, *, workspaces=None):
                         require(chunk, 'Upload was interrupted.')
                         target.write(chunk)
                         remaining -= len(chunk)
-                kind = ('video' if suffix in ('.mp4', '.mov') else 'font' if suffix in ('.ttf', '.otf') else 'audio' if suffix in ('.mp3', '.wav', '.m4a', '.ogg') else 'image')
+                kind = ('document' if suffix in ('.pdf','.docx','.xlsx','.csv','.txt') else 'video' if suffix in ('.mp4', '.mov', '.webm') else 'font' if suffix in ('.ttf', '.otf') else 'audio' if suffix in ('.mp3', '.wav', '.m4a', '.ogg') else 'image')
                 if role == ['logo']:
                     kind = 'logo'
                 asset = {'key': key, 'name': name[:180], 'kind': kind}
@@ -635,6 +652,12 @@ def handler(demo, *, workspaces=None):
                         asset.update(prepare_logo(selected.store, key))
                 elif kind == 'video':
                     asset.update(prepare_video(selected.store, key))
+                elif kind == 'document':
+                    if suffix in ('.docx','.xlsx'):
+                        import zipfile
+                        with zipfile.ZipFile(path) as archive:
+                            require(sum(i.file_size for i in archive.infolist()) <= 60*1024*1024, 'Document archive is too large.')
+                    require(path.stat().st_size <= 20*1024*1024,'Upload a document up to 20 MB.')
                 elif kind == 'font':
                     ImageFont.truetype(str(path), 24)
                 else:
@@ -671,6 +694,8 @@ def main():
     parser.add_argument('--data', type=Path, default=Path('.editor-local'))
     parser.add_argument('--ffmpeg')
     parser.add_argument('--ffprobe')
+    parser.add_argument('--custom-samples', type=Path, help='Install the supplied custom video preview locally.')
+    parser.add_argument('--source-samples', type=Path, help='Install the seven supplied source template previews locally.')
     parser.add_argument('--template-previews', type=Path, help='Install local template MP4/JPG preview pairs at startup.')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--agent-only', action='store_true', help='Serve only authenticated agent workspace routes.')
@@ -681,7 +706,7 @@ def main():
         parser.error('Install editor previews through the local editor server.')
     for name in ('ffmpeg', 'ffprobe'):
         if getattr(args, name):
-            os.environ[name.upper()] = getattr(args, name)
+            os.environ[name.upper()] = str(Path(getattr(args, name)).resolve())
     if args.provision_workspace:
         identifier, profile_file, key_file = args.provision_workspace
         try:
@@ -702,6 +727,11 @@ def main():
     if args.agent_only:
         load_recipes()
     demo = None if args.agent_only else Demo(args.data)
+    if args.custom_samples:
+        demo.custom_studio.install_preview(args.custom_samples)
+    if args.source_samples:
+        from .source_templates import install_previews
+        install_previews(demo, args.source_samples)
     if args.template_previews:
         demo.install_template_previews(args.template_previews)
     instances = workspaces.demos.values() if args.agent_only else [demo]

@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../engine/base.css">
+<style>
+#vid{position:absolute;inset:0;overflow:hidden;background:#000}
+#vid img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+#cap{font-family:var(--fh);font-weight:var(--fhw);color:#fff;-webkit-text-stroke:1.2rem #000;paint-order:stroke fill;line-height:1.05;letter-spacing:-.01em}
+#cap .w{margin:0 .18em}
+.pop{position:absolute;display:flex;align-items:center;gap:1.6rem;background:#fff;color:var(--ink);border-radius:var(--rad);padding:1.6rem 2.8rem 1.6rem 2rem;box-shadow:var(--shadow);font-family:var(--fh);font-weight:var(--fhw);border:var(--stroke-s)}
+.pop .e{font-size:1.5em;line-height:1}
+.l3{position:absolute;display:flex;flex-direction:column;gap:.6rem}
+.l3 b{display:inline-block;background:var(--c1);color:var(--on1);padding:.8rem 2rem;border-radius:1.2rem;font-family:var(--fh);font-weight:var(--fhw);font-size:4rem;align-self:flex-start}
+.l3 span{display:inline-block;background:#fff;color:var(--ink);padding:.6rem 1.8rem;border-radius:1rem;font-family:var(--fb);font-weight:700;font-size:2.8rem;align-self:flex-start}
+.hook{position:absolute;left:0;right:0;text-align:center}
+.hook span{display:inline-block;background:var(--c1);color:#fff;font-family:var(--fh);font-weight:var(--fhw);padding:1.2rem 2.8rem;border-radius:1.6rem;box-shadow:var(--shadow-s)}
+#prog{position:absolute;left:0;bottom:0;height:1rem;background:linear-gradient(90deg,var(--c1),var(--c2));z-index:46}
+.flashz{position:absolute;inset:0;background:#fff;pointer-events:none}
+</style></head><body>
+<script src="../../engine/base.js"></script>
+<script>
+const { CFG, W, H, ORI, B, E, S, pr, eo, ei, eio, back, rem, px, L, words, wordsIn, bg, scene, finalize, cl, seq, captions, SFX } = STUDIO;
+const C = CFG.content, P = ORI === 'portrait';
+const SEG = C.segments, TOT = SEG[SEG.length - 1].t0 + SEG[SEG.length - 1].d;
+const ZOOM = { wide: { pace: 1.22, chill: 1.12 }, punch: { pace: 1.55, chill: 1.35 } };
+const CUTPACE = CFG.cutPace || 'punchy';           // punchy · natural
+// caption chunks: ≤ 3 words, break after punctuation, drop stutter repeats
+const ws = C.words.filter((w, i, a) => !(i && a[i - 1].w.toLowerCase() === w.w.toLowerCase()));
+const chunks = []; let cur = [];
+const segOf = t => SEG.findIndex((s, i) => t >= s.t0 && (!SEG[i + 1] || t < SEG[i + 1].t0));
+ws.forEach((w, i) => { cur.push(w); const nx = ws[i + 1]; if (cur.length >= (C.captionWords || 3) || /[.,!?]$/.test(w.w) || (nx && (nx.t - w.t > .7 || (segOf(nx.t) !== segOf(w.t) && SEG[segOf(nx.t)].zoom !== SEG[segOf(w.t)].zoom)))) { chunks.push(cur); cur = []; } });
+if (cur.length) chunks.push(cur);
+const track = chunks.map((c, i) => ({ t0: c[0].t - .05, t1: Math.min(chunks[i + 1] ? chunks[i + 1][0].t - .05 : TOT, c[c.length - 1].t + 1.2), words: c.map(w => ({ w: CFG.emoji === false ? w.w : w.w, t: w.t })) }));
+captions(track, { top: (H * (CFG.production ? .7 : (P ? .6 : .72))) + 'px', fontSize: rem(P ? 9.4 : 7), padding: '0 6rem' });
+
+// ---------------- the talk ----------------
+scene(TOT / B, r => {
+  const vid = E('div', '', r); vid.id = 'vid'; const img = E('img', '', vid);
+  const hook = E('div', 'hook', r, `<span style="font-size:${rem(P ? 5.6 : 4.6)}">${L(C.hook)}</span>`, { top: (H * (P ? .14 : .1)) + 'px' });
+  const l3 = E('div', 'l3', r, `<b>${L(C.who.name)}</b><span>${L(C.who.role)}</span>`, { left: rem(6), top: (H * (CFG.production ? .49 : (P ? .47 : .6))) + 'px' });
+  const pops = C.pops.map((p, i) => { const d = E('div', 'pop', r, `<span class="e">${p.img ? `<img src="${p.img}" style="width:8rem;height:8rem;object-fit:contain">` : (CFG.emoji === false ? '' : p.emoji)}</span><span>${L(p.label)}</span>`, { fontSize: rem(P ? 4.8 : 4), top: (H * (CFG.production ? .60 : (P ? .22 : .16))) + 'px' }); d.side = i % 2 ? 1 : -1; return d; });
+  const fl = E('div', 'flashz', r); const prog = E('div', '', r); prog.id = 'prog';
+  return { img, hook, l3, pops, fl, prog };
+}, (c, t) => {
+  seq(c.img, C.frames, t, 30, C.n);
+  const si = Math.max(0, SEG.findIndex((s, i) => t >= s.t0 && (!SEG[i + 1] || t < SEG[i + 1].t0)));
+  const s = SEG[si], lt = t - s.t0; const zmap = ZOOM[s.zoom][CFG.pace === 'chill' ? 'chill' : 'pace'];
+  const push = s.zoom === 'punch' ? .04 * lt / s.d : .02 * lt / s.d; const bump = CUTPACE === 'punchy' && si > 0 ? .06 * Math.max(0, 1 - lt / .12) : 0;
+  const z = zmap + push + bump; const [fx, fy] = s.face; const tx0 = W / 2, ty0 = H * (P ? .34 : .4);
+  const tx = Math.min(fx * z, Math.max(W - (1080 - fx) * z * (W / 1080), tx0)), ty = Math.min(fy * z, Math.max(H - (1920 - fy) * z, ty0));
+  c.img.style.transformOrigin = `${fx}px ${fy}px`; c.img.style.transform = `translate(${tx - fx}px,${ty - fy}px) scale(${z})`;
+  if(CFG.production){
+    const fit=Math.min(W/1080,H/1920),cx=(W-1080*fit)/2+fx*fit,cy=(H-1920*fit)/2+fy*fit;
+    c.img.style.objectFit='contain';c.img.style.transformOrigin=`${cx}px ${cy}px`;
+    c.img.style.transform=`translate(${W/2-cx}px,${H*.34-cy}px) scale(${z})`;
+  }
+  c.fl.style.opacity = CUTPACE === 'punchy' && si > 0 && lt < 1 / 30 ? .12 : 0;
+  const ph = pr(t, .05, .3), phOut = pr(t, 2.6, .3); c.hook.style.opacity = eo(ph) * (1 - phOut); c.hook.style.transform = `scale(${back(ph)})`;
+  const pl = pr(t, .4, .35), plOut = pr(t, 3.4, .3); S(c.l3, eo(pl) * (1 - plOut), -px(60) * (1 - eo(pl)));
+  C.pops.forEach((p, i) => { const d = c.pops[i]; const nxt = C.pops[i + 1]; const hold = Math.min(p.hold || 1.7, nxt ? nxt.t - p.t - .35 : 99); const a = pr(t, p.t - .1, .3), o = pr(t, p.t + hold, .25); const w = d.offsetWidth; const x = d.side < 0 ? rem(6) : null;
+    const xp = d.side < 0 ? px(60) : W - px(60) - w; S(d, cl(a * 3) * (1 - o), xp + d.side * px(160) * (1 - eo(a)), 0, back(a), d.side * -3); });
+  c.prog.style.width = (t / TOT * 100) + '%';
+}, { tr: false, brand: true, musicIntro: 0 });
+
+// ---------------- CTA ----------------
+scene(8, r => {
+  const g = bg(r);
+  const h = E('div', 'abs head', r, L(C.cta.head), { width: W + 'px', textAlign: 'center', top: (H * (P ? .3 : .2)) + 'px', fontSize: rem(P ? 9 : 8), padding: '0 7rem', color: STUDIO.brand.dark ? '#fff' : 'var(--ink)' });
+  const s = E('div', 'abs body', r, L(C.cta.sub), { width: W + 'px', textAlign: 'center', top: (H * (P ? .48 : .5)) + 'px', fontSize: rem(3.6), padding: '0 7rem', opacity: .8, color: STUDIO.brand.dark ? '#fff' : 'var(--ink)' });
+  const lg = E('div', 'abs', r, `<img src="${STUDIO.brand.logo}" style="width:100%;display:block">`, { left: (W / 2 - px(240)) + 'px', width: px(480) + 'px', top: (H * (P ? .6 : .66)) + 'px', background: '#fff', borderRadius: rem(2.6), padding: rem(2.6) + ' ' + rem(3.8), boxShadow: 'var(--shadow-s)' });
+  const u = E('div', 'abs chip', r, C.cta.url, { left: '50%', top: (H * (P ? .7 : .84)) + 'px', fontSize: rem(4.4), whiteSpace: 'nowrap' });
+  return { g, h, s, lg, u, ws: words(h, C.cta.head) };
+}, (c, t) => { c.g.update(t); wordsIn(c.ws, t, .05, .08, .3, 'pop'); S(c.s, eo(pr(t, .4, .35))); const p = pr(t, .7, .35); S(c.lg, cl(p * 3), 0, 0, back(p)); const pu = pr(t, 1.0, .35); c.u.style.opacity = cl(pu * 3); c.u.style.transform = `translateX(-50%) scale(${back(pu)})`; }, { brand: false, endHit: 6 });
+finalize();
+C.pops.forEach(p => SFX.push({ t: p.t - .1, type: 'pop', g: .8 }));
+</script></body></html>

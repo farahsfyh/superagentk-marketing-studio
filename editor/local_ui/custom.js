@@ -1,0 +1,68 @@
+let customDraft=null;
+const customRoles=['product','photo','screen recording','talking head','document','logo','music','reference'];
+function customEntry(){
+ const section=el('section',undefined,'custom-entry');
+ const preview=state.template_previews?.['from-scratch'];
+ if(preview){const video=el('video');video.src=mediaURL(preview.video_key);video.poster=mediaURL(preview.thumbnail_key);video.muted=video.loop=video.playsInline=true;video.controls=true;video.preload='metadata';video.setAttribute('aria-label','Example custom video');section.append(video);}
+ const copy=el('div');append(copy,el('span','YOUR OWN IDEA','hero-eyebrow'),el('h2','Start from scratch'),el('p','Describe your video, add your media and review the enhanced prompt before generating.'),button('Start from scratch',()=>startCustom(),'primary'));
+ const saved=Object.values(state.custom_templates||{});
+ if(saved.length){const list=el('div',undefined,'custom-saved');list.append(el('h3','My templates'));saved.forEach(row=>{const card=el('article',undefined,'custom-saved-card');const image=el('img');image.src=mediaURL(row.thumbnail);image.alt=row.name+' preview';image.loading='lazy';append(card,image,button(row.name,()=>startCustom(row.id),'quiet'));list.append(card);});copy.append(list);}
+ section.append(copy);return section;
+}
+function customContext(workspace){
+ const p=state.brand_kits[workspace]?.profile||{};
+ return {brand:p.business_name||'',who:p.target_audience||p.one_line_description||'',facts:[...(p.claims||[]),...(p.products_services||[]).map(x=>[x.name,x.short_description,x.price_optional].filter(Boolean).join(' · '))].join('\n'),tone:p.tone||'',do:'Use real media and the brand colours.',dont:'Do not invent facts, offers or testimonials.',cta:p.default_cta||''};
+}
+function startCustom(reuse){
+ const workspace=Object.keys(state.brand_kits||{}).find(id=>id===profileWorkspaceId)||Object.keys(state.brand_kits||{})[0];
+ customDraft={workspace_id:workspace,context:customContext(workspace),prompt:reuse?'Reuse this saved layout with my new content.':'',media:[],chips:{size:'9:16',length:'20s',lang:state.brand_kits[workspace]?.profile?.languages?.[0]||'en'},permission:false,reuse_id:reuse};go('content-custom');
+}
+function customForm(){
+ if(!customDraft)return startCustom();const draft=customDraft;
+ append(app,heading(draft.reuse_id?'Use '+state.custom_templates[draft.reuse_id].name:'Start from scratch','Your idea, your sources. Review the enhanced prompt before a video is made.'));
+ const form=el('form',undefined,'source-create custom-form');form.noValidate=true;app.append(form);
+ const profile=el('select');Object.entries(state.brand_kits||{}).forEach(([id,kit])=>{const option=el('option',kit.profile?.business_name||kit.name);option.value=id;profile.append(option);});profile.value=draft.workspace_id;profile.required=true;profile.setAttribute('aria-label','Brand profile');profile.onchange=()=>{draft.workspace_id=profile.value;draft.context=customContext(profile.value);render();};form.append(labeledControl('Brand profile',profile));
+ const prompt=el('textarea');prompt.rows=6;prompt.value=draft.prompt;prompt.required=true;prompt.maxLength=12000;prompt.placeholder='Describe what should happen, what it should look like and how it should end.';prompt.setAttribute('aria-label','Your video idea');prompt.oninput=()=>draft.prompt=prompt.value;form.append(labeledControl('Your video idea',prompt));
+ const context=el('details',undefined,'source-result-section custom-context');context.open=true;context.append(el('summary','Brand context — editable for this video'));
+ const contextGrid=el('div',undefined,'source-chips');
+ Object.entries({brand:'Brand',who:'Audience / business context',facts:'Facts you allow on screen',tone:'Tone',do:'Please include',dont:'Please avoid',cta:'Call to action'}).forEach(([key,label])=>{const box=el('textarea');box.rows=key==='facts'?4:2;box.value=draft.context[key]||'';box.setAttribute('aria-label',label);box.oninput=()=>draft.context[key]=box.value;contextGrid.append(labeledControl(label,box));});context.append(contextGrid);form.append(context);
+ const uploads=el('section',undefined,'custom-upload');append(uploads,el('h2','Media'),el('p','Add products, photos, recordings, documents, a logo or music. Check each tag and name; these names may appear in the video.','muted'));
+ const picker=el('input');picker.type='file';picker.multiple=true;picker.accept='.png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.pdf,.docx,.xlsx,.csv,.txt,.mp3,.wav,.m4a,.ogg';picker.setAttribute('aria-label','Upload custom video media');
+ const notice=el('p',undefined,'source-inline');notice.setAttribute('role','status');
+ async function upload(files,reference=false){await contentAction(async()=>{notice.textContent='';for(const file of files){try{const asset=await uploadAsset(file,'source');const role=reference?'reference':asset.kind==='document'?'document':asset.kind==='audio'?'music':asset.kind==='logo'||/logo/i.test(asset.name)?'logo':asset.kind==='video'?(/screen|record/i.test(asset.name)?'screen recording':'talking head'):'photo';draft.media.push({key:asset.key,name:asset.name.replace(/\.[^.]+$/,''),role});}catch(error){notice.textContent=error.message;}}drawMedia();});}
+ picker.onchange=()=>upload([...picker.files]);const drop=el('div',undefined,'custom-dropzone');append(drop,el('p','Drop files here, or choose files below.'),picker);drop.ondragover=event=>event.preventDefault();drop.ondrop=event=>{event.preventDefault();upload([...event.dataTransfer.files]);};uploads.append(drop);
+ const list=el('div',undefined,'custom-media-list');
+ function drawMedia(){list.replaceChildren();draft.media.forEach((entry,index)=>{const row=el('div',undefined,'custom-media-row');const name=el('input');name.value=entry.name;name.setAttribute('aria-label','Media name '+(index+1));name.oninput=()=>entry.name=name.value;const role=el('select');role.setAttribute('aria-label','Media tag '+(index+1));customRoles.forEach(value=>{const option=el('option',value);option.value=value;role.append(option);});role.value=entry.role;role.onchange=()=>entry.role=role.value;append(row,name,role,button('↑',()=>{if(index){[draft.media[index-1],draft.media[index]]=[entry,draft.media[index-1]];drawMedia();}},'quiet'),button('Remove',()=>{draft.media.splice(index,1);drawMedia();},'quiet'));list.append(row);});}drawMedia();uploads.append(list);
+ const reference=el('input');reference.type='file';reference.accept='image/*,video/*';reference.setAttribute('aria-label','Optional reference video or image');reference.onchange=()=>upload([...reference.files],true);uploads.append(labeledControl('Optional reference video or image — style reference only',reference));form.append(uploads);
+ const chips=el('div',undefined,'source-chips');Object.entries({size:['9:16','1:1','4:5','16:9'],length:['15s','20s','30s','60s'],lang:['en','ms','zh','bilingual']}).forEach(([key,values])=>{const select=el('select');select.setAttribute('aria-label',{size:'Size',length:'Length',lang:'Language'}[key]);values.forEach(value=>{const option=el('option',key==='lang'?languageName(value):value);option.value=value;select.append(option);});select.value=draft.chips[key];select.onchange=()=>draft.chips[key]=select.value;chips.append(labeledControl({size:'Size',length:'Length',lang:'Language'}[key],select));});form.append(chips);
+ contentCheck(form,'I have permission to use these files, music and visible people.',draft.permission,value=>draft.permission=value);
+ const submit=el('button','Prepare enhanced prompt','primary');submit.type='submit';append(form,notice,submit);
+ form.onsubmit=event=>{event.preventDefault();contentAction(async()=>{notice.textContent='';try{const item=await api('/api/custom-content',{...draft});state.content_items[item.id]=item;showContent(item.id);}catch(error){notice.textContent=error.message;}});};
+}
+function customResult(panel,item,jobs){
+ const signature=JSON.stringify([item.id,item.progress,item.stage,item.status,item.error,item.enhanced_prompt,item.render_progress]);if(panel.dataset.customSignature===signature)return;panel.dataset.customSignature=signature;
+ if(item.progress==='ready'){
+  delete panel.dataset.signature;sourceResult(panel,item,jobs);panel.querySelector('.source-json-section')?.remove();
+  panel.querySelector('.source-result-header')?.append(el('span','From scratch','custom-badge'));
+  if(item.mock||item.vision_mock)panel.append(el('p','Mock preview: review the video before sharing. Connect AI text and vision providers for prompt-driven design and visual review.','muted'));
+  if(item.status==='draft'){const actions=el('div',undefined,'source-result-actions');actions.append(button('Approve video',()=>contentAction(async()=>{state.content_items[item.id]=await api('/api/content/approve',{id:item.id});go('content-queue');}),'primary'));panel.append(actions);}
+  const edit=customPromptEditor(item,true);panel.insertBefore(edit,panel.querySelector('.source-evidence'));
+  const evidence=panel.querySelector('.source-evidence');if(evidence){evidence.replaceChildren(el('summary','Facts and sources'),el('pre',(item.facts||[]).map(f=>f.source+'\n'+f.text).join('\n\n')));}
+  const save=el('section',undefined,'source-result-section');append(save,el('h2','Save this layout'),el('p','Reuse the design with new content. Client copy and media are cleared in the saved schema.','muted'));
+  const name=el('input');name.maxLength=80;name.placeholder='Template name';name.setAttribute('aria-label','Custom template name');const message=el('p');message.setAttribute('role','status');append(save,name,button('Save as template',()=>contentAction(async()=>{try{const row=await api('/api/custom-content',{action:'save-template',id:item.id,name:name.value});state.custom_templates[row.id]=row;message.textContent='Saved in My templates.';}catch(error){message.textContent=error.message;}}),'quiet'),message);panel.append(save);return;
+ }
+ panel.replaceChildren();panel.classList.add('source-result');append(panel,heading('From scratch',item.stage||contentStatus(item)));
+ const steps=el('ol',undefined,'custom-steps');const phase=item.progress==='awaiting_approval'?2:/caption/i.test(item.stage)?6:item.progress==='rendering'?5:/check/i.test(item.stage)?4:/compos|fixing/i.test(item.stage)?3:/enhanc/i.test(item.stage)?1:0;['Prepare','Enhance prompt','Approve prompt','Compose','Check','Render','Captions'].forEach((label,index)=>{const step=el('li',(index<phase?'✓ ':'')+label,index===phase?'active':index<phase?'done':'pending');if(index===phase)step.setAttribute('aria-current','step');steps.append(step);});panel.append(steps);
+ if(item.mock)panel.append(el('p','Mock uses a standard preview layout. A connected AI model composes a design from your approved prompt.','muted'));
+ if(item.progress==='awaiting_approval'){panel.append(customPromptEditor(item,false));return;}
+ if(item.progress==='failed'){panel.append(el('p',item.error,'source-inline'));if(item.approved_at)panel.append(customPromptEditor(item,false));panel.append(button('Edit and retry',()=>{customDraft={workspace_id:item.workspace_id,context:structuredClone(item.context),prompt:item.prompt,media:structuredClone(item.media),chips:{...item.chips},permission:item.permission,reuse_id:item.reuse_id};go('content-custom');},'quiet'));return;}
+ const progress=el('progress');progress.setAttribute('aria-label',item.stage||'Preparing custom video');if(item.progress==='rendering'&&item.render_progress){progress.max=item.render_progress.total;progress.value=item.render_progress.done;panel.append(el('p',item.render_progress.done+' / '+item.render_progress.total+' frames'));}panel.append(progress);
+}
+function customPromptEditor(item,revision){
+ const section=el('section',undefined,'source-result-section');append(section,el('h2',revision?'Edit the approved prompt':'Review your enhanced prompt'),el('p','Every added line is marked [+]. Edit or remove additions before approving. To introduce new factual claims, update the source context first.','muted'));
+ const facts=el('details',undefined,'custom-facts');append(facts,el('summary','Review prepared facts and sources'),el('pre',(item.facts||[]).map(f=>f.source+'\n'+f.text).join('\n\n')));section.append(facts);
+ const grid=el('div',undefined,'custom-prompt-grid');const original=el('textarea');original.rows=12;original.readOnly=true;original.value=item.prompt;original.setAttribute('aria-label','Original prompt');const enhanced=el('textarea');enhanced.rows=16;enhanced.value=item.enhanced_prompt;enhanced.setAttribute('aria-label','Enhanced prompt');append(grid,labeledControl('Your original prompt',original),labeledControl('Enhanced prompt — editable',enhanced));section.append(grid);
+ const additions=el('div',undefined,'custom-additions');function draw(){additions.replaceChildren();enhanced.value.split('\n').forEach((line,index)=>{if(!line.trim().startsWith('[+]'))return;const row=el('div',undefined,'custom-addition');append(row,el('span',line),button('Remove',()=>{enhanced.value=enhanced.value.split('\n').filter((_,i)=>i!==index).join('\n');draw();},'quiet'));additions.append(row);});}draw();enhanced.oninput=draw;section.append(additions);
+ const notice=el('p',undefined,'source-inline');notice.setAttribute('role','status');section.append(notice);
+ section.append(button(revision?'Prepare revision':'Approve prompt & generate',()=>contentAction(async()=>{notice.textContent='';try{const payload=revision?{id:item.id,prompt:enhanced.value}:{action:'render',id:item.id,enhanced_prompt:enhanced.value};const next=await api('/api/custom-content',payload);state.content_items[next.id]=next;showContent(next.id);}catch(error){notice.textContent=error.message;}}),'primary'));return section;
+}

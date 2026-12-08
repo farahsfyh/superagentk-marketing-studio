@@ -1,0 +1,13 @@
+# Start from scratch
+
+An additive entry after the seven starter cards opens a custom brief with per-video brand context, editable media names/tags, optional style references and size/length/language settings. Source files stay in the private data root. The supplied sample MP4 is installed privately with `--custom-samples "C:/path/to/custom-from-scratch"`.
+
+The `custom_version=1` migration adds `custom_templates`; it does not rewrite saved projects. `editor.custom_studio.CustomStudio` prepares source evidence, calls the existing model/usage adapters, and pauses at `awaiting_approval`. The owner edits an enhanced prompt with individually removable [+] additions. Approval launches composition, layout/vision checks, rendering and captions. Failed checks are shown instead of a video. Mock is explicitly a standard layout preview; arbitrary prompt-driven compositions and visual critique use configured text/vision adapters.
+
+Compositions and render data are stored per job. `editor.custom_render` serves only that job’s media plus the shared engine/fonts through an ephemeral loopback server. A browser request allowlist and restrictive CSP block outside requests, connections, frames and workers. File paths are resolved against allowed roots; generated code cannot write engine/template files. Source copy is validated against the approved prompt, numeric claims against evidence, and visible copy is checked during layout QA. Source privacy masking is applied before screenshots become renderer inputs. References are stored outside the renderer’s served directory.
+
+The supplied `qa.py` checker is retained under `editor/custom_engine/` with its CLI guarded for import. The worker uses its glyph-box checks every half-second and creates a private contact sheet, then routes visual review through the configured vision adapter. It retries failed checks up to three times. Mock vision is disclosed as a preview requiring owner review.
+
+The result retains video download, captions and prompt editing. Revisions create a new item from the original profile snapshot and repeat prompt approval. Unchanged prepared media, OCR and transcripts are reused. Talking-head clips use complete speech cuts and real frame sequences, with scene duration extended when necessary to retain a whole phrase. Save as template stores the composition, a schema with blank client copy/media, and an independent preview. My templates starts a new brief using the saved layout and fresh context/media. Custom jobs never auto-post; the normal approval and queue actions remain explicit.
+
+The original engine and seven built-in HTML files are read-only dependencies of this mode. Reference media, rendered videos, facts and job diagnostics are not committed.

@@ -17,6 +17,13 @@ WORDS = dict(zip('one two three four five six seven'.split(), range(1, 8)))
 PROMO = re.compile(r'\b(?:promo(?:tion)?|offer|discount|sale|\d+\s*%\s*off)\b', re.I)
 OFFER = re.compile(r'^([\d.]+\s*%\s*off\b.+|(?:offer|discount):\s*.+)$', re.I)
 ANGLES = {
+    'story-from-website': ('Introduce the real product','Lead with the customer’s problem','Show how the product helps'),
+    'numbers-that-hit': ('Lead with the largest sourced number','Compare the sourced figures','Explain what the figures describe'),
+    'screen-to-showcase': ('Introduce the recorded workflow','Show the screen details','Walk through the supplied screens'),
+    'quiz-drop': ('Start with a source fact','Ask viewers to test their knowledge','Highlight a checkable detail'),
+    'talking-head-remix': ('Open with the speaker’s main point','Highlight a complete explanation','Focus on a practical takeaway'),
+    'document-to-explainer': ('Introduce the procedure','Explain the ordered steps','Highlight the checklist'),
+    'recap-story-arc': ('Show the event highlights','Lead with a supplied event moment','Follow the event’s story'),
     'promo-offer': ('Lead with the offer', 'Explain how to claim it', 'Remind viewers of the offer date'),
     'showcase-tour': ('Introduce the business', 'Show the details', 'Highlight the photo collection'),
     'countdown': ('Introduce the event', 'Highlight the date', 'Share an upcoming event reminder'),
@@ -79,7 +86,7 @@ def interpret(payload, default_rate=3):
 
 def direct_angles(state, workspace, brief, plan):
     """Ask the text adapter to pick grounded creative angles for planned templates."""
-    choices = [ANGLES[row['template']] for row in plan['items']]
+    choices = [ANGLES.get(row['template'],(row['angle'],)) for row in plan['items']]
     default = {'angles': [group[index % len(group)] for index, group in enumerate(choices)]}
     request = {'brief': brief, 'posts': [
         {'template': row['template'], 'date': row['date'], 'approved_angles': angles}

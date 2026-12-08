@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../engine/base.css"><style>#stage{--fh:PJS;--fb:PJS;--fhw:800;--fbw:500}
+.custom-title{font:800 7rem/1.08 var(--fh);color:var(--ink);text-align:center;overflow-wrap:anywhere}.custom-copy{font:500 3.4rem/1.35 var(--fb);color:var(--ink);text-align:center;overflow-wrap:anywhere}.custom-photo{object-fit:contain;filter:drop-shadow(0 2rem 3rem #0003)}
+</style></head><body><script src="../../engine/base.js"></script><script>
+const {CFG,W,H,B,E,S,pr,eo,scene,finalize,bg,rem,seq}=STUDIO;
+const rows=CFG.content.scenes;
+const beats=Math.max(2,(parseInt(CFG.length)-2.5)/rows.length/B);
+rows.forEach((row,index)=>scene(beats,r=>{
+ const g=bg(r),portrait=H>W;const media=(CFG.media||[]).find(m=>(m.poster||m.file)===row.img);
+ const image=row.img?E('img','abs custom-photo',r,null,{left:'10%',top:'13%',width:'80%',height:'46%'}):null;if(image)image.src=row.img;
+ const title=E('div','abs custom-title',r,row.title,{left:'9%',width:'82%',top:image?'65%':'25%',fontSize:rem(Math.min(7,50/Math.max(8,row.title.length)*7))});
+ const text=E('div','abs custom-copy',r,row.text,{left:'10%',width:'80%',top:image?'79%':'53%'});
+ return {g,image,title,text,media};
+},(c,t,D)=>{c.g.update(t);if(c.image){if(c.media?.frames)seq(c.image,c.media.frames,t,30,c.media.n);S(c.image,1,0,12*Math.sin(t*.7),1+.018*t/Math.max(1,D));}S(c.title,1,0,0);S(c.text,1,0,0);},{brand:false,tr:false}));
+finalize();
+</script></body></html>

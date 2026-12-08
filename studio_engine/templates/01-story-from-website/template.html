@@ -1,0 +1,232 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../engine/base.css">
+<style>
+svg.art{position:absolute;inset:0;width:100%;height:100%}
+.cap1{position:absolute;left:0;right:0;text-align:center;font-family:var(--fh);font-weight:var(--fhw);color:#fff;line-height:1.05;padding:0 6rem}
+.cap1 .kw{background:var(--c1);padding:.1em .3em;border-radius:.25em;margin:.06em;box-shadow:var(--shadow-s)}
+.cap1 .kw.y{background:var(--c2);color:var(--ink)}
+.burst{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-family:var(--fh);font-weight:var(--fhw);color:var(--ink)}
+.prod{position:absolute;background:#fff;border-radius:4rem;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.prod img{width:100%;display:block;mix-blend-mode:multiply}
+.prod b{font-family:var(--fh);font-weight:700;color:var(--ink);padding:0 2rem 2.4rem;text-align:center}
+.bub{position:absolute;max-width:78%;padding:2.2rem 2.8rem;border-radius:3rem;font-family:var(--fb);font-weight:600;font-size:4rem;line-height:1.25;box-shadow:var(--shadow-s)}
+.me{right:6rem;background:#D9FDD3;color:#111;border-bottom-right-radius:.8rem}
+.them{left:6rem;background:#fff;color:#111;border-bottom-left-radius:.8rem}
+</style></head><body>
+<script src="../../engine/base.js"></script>
+<script>
+const { CFG, W, H, ORI, B, E, S, pr, eo, ei, eio, back, elastic, rem, px, L, words, wordsIn, scene, finalize, cl, SFX } = STUDIO;
+const C = CFG.content, ST = C.story, RED = STUDIO.brand.primary, YEL = STUDIO.brand.secondary, INK = STUDIO.brand.ink;
+const SHOT = Math.max(4, Math.round(3.2 / B / 2) * 2);
+const NS = 'http://www.w3.org/2000/svg';
+// ---------- art helpers (SVG authored on a 1080x1920 board, covered to any size) ----------
+function art(parent) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', 'art'); s.setAttribute('viewBox', '0 0 1080 1920'); s.setAttribute('preserveAspectRatio', ORI==='portrait'?'xMidYMid slice':'xMidYMid meet'); parent.appendChild(s); return s; }
+function g(svg, html, id) { const e = document.createElementNS(NS, 'g'); e.innerHTML = html; if (id) e.id = id; svg.appendChild(e); return e; }
+function T(e, x = 0, y = 0, s = 1, r = 0, o = 1) { e.setAttribute('transform', `translate(${x} ${y}) rotate(${r}) scale(${s})`); e.style.opacity = o; }
+const MOUTH = { smile: 'M-22 18 Q0 40 22 18', grin: 'M-26 14 Q0 48 26 14 Z', shock: 'M-10 22 a10 14 0 1 0 20 0 a10 14 0 1 0 -20 0', sad: 'M-20 34 Q0 16 20 34', flat: 'M-16 26 L16 26' };
+// person: returns {root, armL, armR, head, mouth, eyes}; origin at feet centre; ~430 tall
+function person(svg, o) {
+  const root = g(svg, '');
+  const legs = `<rect x="-38" y="-150" width="30" height="150" rx="14" fill="${o.pants}"/><rect x="8" y="-150" width="30" height="150" rx="14" fill="${o.pants}"/><rect x="-46" y="-14" width="44" height="18" rx="9" fill="#222"/><rect x="2" y="-14" width="44" height="18" rx="9" fill="#222"/>`;
+  const body = `<rect x="-62" y="-300" width="124" height="170" rx="46" fill="${o.shirt}"/>` + (o.apron ? `<path d="M-44 -250 h88 v120 a20 20 0 0 1 -20 20 h-48 a20 20 0 0 1 -20 -20 Z" fill="${o.apron}"/><rect x="-18" y="-215" width="36" height="22" rx="6" fill="#fff" opacity=".9"/>` : '');
+  root.innerHTML = legs + body;
+  const armL = g(root, `<rect x="-14" y="0" width="28" height="120" rx="14" fill="${o.shirt}"/><circle cx="0" cy="124" r="18" fill="${o.skin}"/>`); armL.setAttribute('transform', 'translate(-64 -288)');
+  const armR = g(root, `<rect x="-14" y="0" width="28" height="120" rx="14" fill="${o.shirt}"/><circle cx="0" cy="124" r="18" fill="${o.skin}"/>` + (o.prop || '')); armR.setAttribute('transform', 'translate(64 -288)');
+  const hair = o.hair === 'cap' ? `<path d="M-70 -40 a70 60 0 0 1 140 0 Z" fill="${o.hairc}"/><rect x="-6" y="-48" width="110" height="18" rx="9" fill="${o.hairc}"/>` : o.hair === 'bun' ? `<circle cx="0" cy="-92" r="30" fill="${o.hairc}"/><path d="M-72 0 a72 72 0 0 1 144 0 q-20 -36 -72 -40 q-52 4 -72 40 Z" fill="${o.hairc}"/>` : `<path d="M-72 0 a72 72 0 0 1 144 0 q-30 -30 -72 -26 q-40 -2 -72 26 Z" fill="${o.hairc}"/>`;
+  const head = g(root, `<circle r="72" fill="${o.skin}"/>${hair}<g class="eyes"><ellipse cx="-24" cy="-2" rx="8" ry="11" fill="#1d1d1d"/><ellipse cx="24" cy="-2" rx="8" ry="11" fill="#1d1d1d"/></g><circle cx="-40" cy="22" r="10" fill="#ff8a8a" opacity=".45"/><circle cx="40" cy="22" r="10" fill="#ff8a8a" opacity=".45"/><path class="mouth" d="${MOUTH[o.expr || 'smile']}" fill="${o.expr === 'grin' ? '#7a1f1f' : 'none'}" stroke="#7a1f1f" stroke-width="7" stroke-linecap="round"/>`);
+  head.setAttribute('transform', 'translate(0 -372)');
+  return { root, armL, armR, head, mouth: head.querySelector('.mouth'), eyes: head.querySelector('.eyes'), o };
+}
+function face(p, expr) { p.mouth.setAttribute('d', MOUTH[expr]); p.mouth.setAttribute('fill', expr === 'grin' || expr === 'shock' ? '#7a1f1f' : 'none'); p.eyes.querySelectorAll('ellipse').forEach(e => e.setAttribute('ry', expr === 'shock' ? 16 : 11)); }
+function pose(p, x, y, s, t, opt = {}) {           // idle bob + arm swing
+  const bob = Math.sin(t * Math.PI * 2 / (B * 2) + (opt.ph || 0)) * (opt.bob ?? 6);
+  T(p.root, x, y + bob, s * (opt.flip ? -1 : 1) || s); if (opt.flip) p.root.setAttribute('transform', `translate(${x} ${y + bob}) scale(${-s} ${s})`);
+  const wl = opt.armL ?? (8 + Math.sin(t * 5 + (opt.ph || 0)) * 6), wr = opt.armR ?? (-8 - Math.sin(t * 5) * 6);
+  p.armL.setAttribute('transform', `translate(-64 -288) rotate(${wl})`); p.armR.setAttribute('transform', `translate(64 -288) rotate(${wr})`);
+  const blink = (t % 2.7) < .1; p.eyes.querySelectorAll('ellipse').forEach(e => e.setAttribute('ry', blink ? 2 : (opt.shock ? 16 : 11)));
+}
+function nightBg(svg) {
+  if(ST.setting && ST.setting!=='nightmarket'){
+    const presets={cafe:['#f8dfbd','#ab774e'],office:['#dfeef7','#47718d'],home:['#f8ebda','#a88568'],kampung:['#bde3ec','#529d57']};
+    const [sky,floor]=presets[ST.setting]||presets.cafe;
+    g(svg,`<rect width="1080" height="1920" fill="${sky}"/><rect y="1250" width="1080" height="670" fill="${floor}"/>`);
+    if(ST.setting==='kampung')g(svg,`<path d="M20 950 L360 650 L700 950 Z" fill="${RED}"/><rect x="100" y="950" width="520" height="400" fill="#fff1d8"/><path d="M800 1300 V600 M800 700 q-190 -150 -220 10 M800 700 q180 -150 230 10" fill="none" stroke="#27643b" stroke-width="45"/>`);
+    else {g(svg,`<rect x="100" y="350" width="880" height="470" rx="30" fill="#ffffffaa"/><path d="M540 350 V820 M100 585 H980" stroke="${floor}" stroke-width="20"/>`);
+      if(ST.setting==='office')g(svg,`<rect x="130" y="960" width="820" height="90" rx="20" fill="${floor}"/><rect x="330" y="790" width="300" height="180" rx="15" fill="#343b4d"/>`);
+      if(ST.setting==='home')g(svg,`<rect x="140" y="1020" width="800" height="250" rx="70" fill="${RED}"/><rect x="180" y="900" width="720" height="220" rx="60" fill="${RED}"/>`);
+    }
+    const empty=g(svg,'');return empty;
+  }
+  g(svg, `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151A3A"/><stop offset="1" stop-color="#3B2A5A"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#FFE27A" stop-opacity=".9"/><stop offset="1" stop-color="#FFE27A" stop-opacity="0"/></radialGradient></defs>
+  <rect width="1080" height="1920" fill="url(#sky)"/>
+  <circle cx="860" cy="260" r="70" fill="#FFF3C4"/><circle cx="890" cy="240" r="70" fill="#1B2045" opacity=".0"/>
+  <path d="M0 980 h1080 v940 h-1080 Z" fill="#2A2340"/>
+  <rect x="0" y="1300" width="1080" height="620" fill="#3A3150"/>`);
+  const lights = g(svg, ''); let h = '<path d="M-20 520 Q270 640 540 540 T1100 540" fill="none" stroke="#111" stroke-width="4"/>';
+  for (let i = 0; i < 12; i++) { const x = -10 + i * 100, y = 520 + Math.sin(i / 11 * Math.PI * 2) * 0 + (i % 2 ? 60 : 40) + (i > 5 ? -10 : 0); h += `<circle class="bulb" cx="${x}" cy="${y + 20}" r="14" fill="${['#FFD84D', '#FF6B6B', '#6BE3FF'][i % 3]}"/><circle class="halo" cx="${x}" cy="${y + 20}" r="46" fill="url(#glow)" opacity=".35"/>`; }
+  lights.innerHTML = h; return lights;
+}
+function stall(svg, name) {
+  let stripes = ''; for (let i = 0; i < 9; i++) stripes += `<path d="M${110 + i * 96} 760 h96 v90 a48 30 0 0 1 -96 0 Z" fill="${i % 2 ? '#fff' : RED}"/>`;
+  return g(svg, `<rect x="130" y="840" width="20" height="560" fill="#6B4A2B"/><rect x="930" y="840" width="20" height="560" fill="#6B4A2B"/>${stripes}
+  <rect x="210" y="640" width="660" height="120" rx="26" fill="${YEL}"/><text x="540" y="725" font-family="Fredoka" font-weight="700" font-size="74" text-anchor="middle" fill="${INK}">${name}</text>
+  <rect x="100" y="1180" width="880" height="240" rx="24" fill="#8C5A33"/><rect x="100" y="1180" width="880" height="44" rx="20" fill="#A86E40"/>
+  <g><rect x="640" y="1110" width="120" height="90" rx="14" fill="#fff"/><path d="M650 1110 l10 -60 M680 1110 l4 -70 M710 1110 l-4 -66 M740 1110 l-8 -58" stroke="#F2B541" stroke-width="14" stroke-linecap="round"/><rect x="640" y="1110" width="120" height="90" rx="14" fill="${RED}" opacity=".9"/></g>`);
+}
+function crowd(svg, n, y0) {
+  const cols = ['#7FB7FF', '#FF9DB5', '#9BE59B', '#FFC36B', '#C9A3FF', '#7FE0D8'];
+  return Array.from({ length: n }, (_, i) => g(svg, `<circle cx="0" cy="-150" r="44" fill="#F1C7A0"/><path d="M-44 -168 a44 44 0 0 1 88 0 q-44 -20 -88 0Z" fill="#2b2b2b"/><rect x="-56" y="-104" width="112" height="120" rx="40" fill="${cols[i % cols.length]}"/>`));
+}
+function capBox(parent, top, size = 7.6) { return E('div', 'cap1', parent, '', { top: top, fontSize: rem(size) }); }
+
+// ================= scenes =================
+const HERO = { skin: '#E8B48A', pants: '#2E3A59', shirt: '#F5F5F5', apron: RED, hair: 'cap', hairc: RED };
+const MIRA = { skin: '#F1C7A0', pants: '#5B3A8C', shirt: '#FF7AB6', hair: 'bun', hairc: '#2B1B12', prop: `<rect x="-10" y="110" width="20" height="150" rx="6" fill="#333"/><rect x="-34" y="250" width="68" height="110" rx="14" fill="#111"/><circle cx="0" cy="250" r="0"/>` };
+if(CFG.hero==='customer'){HERO.apron=null;HERO.hair='short';HERO.shirt=YEL;}
+if(CFG.hero==='mascot'){HERO.skin=YEL;HERO.hairc=RED;HERO.shirt=RED;}
+const TXT = ST.lines;
+
+// 1. HOOK — the setting, the hero waves
+scene(SHOT, r => {
+  const sv = art(r); const lights = nightBg(sv); stall(sv, ST.stallName); const hero = person(sv, HERO);
+  const cr = crowd(sv, 3, 1700);
+  const k = capBox(r, (H * .1) + 'px', 9); const ws = words(k, TXT.hook);
+  const sub = capBox(r, (H * .1 + px(260)) + 'px', 5); const ws2 = words(sub, TXT.hook2); ws2.forEach(w => w.classList.add('y'));
+  return { sv, lights, hero, cr, ws, ws2 };
+}, (c, t) => {
+  pose(c.hero, 540, 1300, 1.25, t, { armR: -120 + Math.sin(t * 9) * 25 });
+  c.cr.forEach((e, i) => T(e, 200 + i * 340, 1760 + Math.sin(t * 6 + i) * 6, 1.1));
+  c.lights.querySelectorAll('.halo').forEach((h, i) => h.style.opacity = .2 + .25 * (Math.sin(t * 6 + i * 1.7) > 0));
+  wordsIn(c.ws, t, .1, .12, .3, 'pop'); wordsIn(c.ws2, t, .8, .08, .3);
+}, { tr: false, musicIntro: 2 });
+
+// 2. THE TWIST — influencer goes live, queue explodes
+scene(SHOT, r => {
+  const sv = art(r); nightBg(sv); stall(sv, ST.stallName); const hero = person(sv, HERO); const mira = person(sv, MIRA);
+  const cr = crowd(sv, 7, 1700);
+  const live = E('div', 'abs', r, '● LIVE', { right: rem(6), top: (H * .19) + 'px', background: '#FF2D55', color: '#fff', fontFamily: 'Fredoka', fontWeight: 700, fontSize: rem(4), padding: '.6rem 2rem', borderRadius: '1rem' });
+  const views = E('div', 'abs', r, '', { right: rem(6), top: (H * .19 + px(90)) + 'px', color: '#fff', fontFamily: 'Fredoka', fontWeight: 600, fontSize: rem(3.6) });
+  const q = E('div', 'abs', r, '', { left: rem(6), top: (H * .19) + 'px', background: YEL, color: INK, fontFamily: 'Fredoka', fontWeight: 700, fontSize: rem(4.4), padding: '.8rem 2.4rem', borderRadius: '1.4rem', boxShadow: 'var(--shadow-s)' });
+  const hearts = Array.from({ length: 10 }, () => E('div', 'abs', r, '❤', { color: '#FF4D7D', fontSize: rem(6) }));
+  const k = capBox(r, (H * .08) + 'px', 7.6); const ws = words(k, TXT.twist);
+  return { sv, hero, mira, cr, live, views, q, hearts, ws };
+}, (c, t) => {
+  pose(c.hero, 540, 1300, 1.25, t, { armR: -30 });
+  const mx = 1300 - 420 * eo(pr(t, .1, .6)); pose(c.mira, mx, 1820, 1.0, t, { armR: -150, ph: 1 });
+  c.cr.forEach((e, i) => { const p = pr(t, .4 + i * .18, .4); T(e, -120 + (i + 1) * 150, 1800 + Math.sin(t * 7 + i) * 6 + 200 * (1 - eo(p)), 1.0, 0, eo(p)); });
+  S(c.live, eo(pr(t, .3, .2)) * (Math.floor(t * 3) % 2 ? 1 : .75)); c.views.textContent = '👀 ' + STUDIO.fmt(12 + 9800 * ei(pr(t, .4, 2.6), 2)) + ' watching'; S(c.views, eo(pr(t, .4, .3)));
+  c.q.textContent = 'Queue: ' + Math.round(4 + 83 * ei(pr(t, .5, 2.4), 2)); S(c.q, eo(pr(t, .45, .3)), 0, 0, 1 + .05 * Math.sin(t * 12));
+  c.hearts.forEach((h, i) => { const p = ((t * .7 + i / 10) % 1); S(h, (1 - p) * (t > .5), W * .7 + Math.sin(i * 3 + t * 3) * px(60), H * .62 - p * H * .35, .6 + .5 * (i % 3) / 2); });
+  wordsIn(c.ws, t, .05, .1, .3, 'pop');
+});
+
+// 3. THE PROBLEM — the freezer is empty
+scene(SHOT, r => {
+  const sv = art(r);
+  g(sv, `<rect width="1080" height="1920" fill="#BFE6FF"/><rect y="1350" width="1080" height="570" fill="#9CC9E6"/>
+    <rect x="170" y="900" width="740" height="560" rx="40" fill="#F4FAFF" stroke="#7FB2D6" stroke-width="10"/><rect x="230" y="960" width="620" height="440" rx="24" fill="#DDEFFC"/>`);
+  const fry = g(sv, `<g><rect x="-22" y="-120" width="44" height="200" rx="16" fill="#F7C04A" stroke="#D99A2B" stroke-width="6"/><ellipse cx="-8" cy="-60" rx="5" ry="7" fill="#222"/><ellipse cx="10" cy="-60" rx="5" ry="7" fill="#222"/><path d="M-10 -30 Q1 -42 12 -30" stroke="#222" stroke-width="5" fill="none"/><path class="tear" d="M-12 -48 q-6 14 0 20 q6 -6 0 -20" fill="#5EC8FF"/></g>`);
+  const lid = g(sv, `<rect x="-370" y="-40" width="740" height="80" rx="30" fill="#E7F3FB" stroke="#7FB2D6" stroke-width="10"/><rect x="-80" y="10" width="160" height="22" rx="11" fill="#7FB2D6"/>`);
+  const puff = g(sv, [0, 1, 2, 3, 4].map(i => `<circle cx="${-200 + i * 100}" cy="0" r="${60 + (i % 2) * 20}" fill="#fff" opacity=".85"/>`).join(''));
+  const hero = person(sv, HERO);
+  const burst = E('div', 'burst', r, `<span>${TXT.problemBurst}</span>`, { left: (W * .5 - px(450)) + 'px', top: (H * .1) + 'px', width: px(900) + 'px', height: px(480) + 'px', fontSize: rem(7.6), background: YEL, clipPath: 'polygon(50% 0%,61% 18%,82% 6%,78% 30%,100% 35%,82% 50%,98% 68%,74% 70%,76% 94%,56% 80%,44% 100%,36% 78%,12% 92%,18% 66%,0% 58%,18% 44%,4% 22%,28% 26%,26% 4%,42% 18%)' });
+  const k = capBox(r, (H * .82) + 'px', 6); const ws = words(k, TXT.problem);
+  return { sv, fry, lid, puff, hero, burst, ws };
+}, (c, t) => {
+  const open = eo(pr(t, .1, .4)); c.lid.setAttribute('transform', `translate(540 ${900 - 260 * open}) rotate(${-14 * open})`);
+  T(c.puff, 540, 900 - 200 * open - t * 40, 1 + t * .2, 0, (1 - pr(t, .3, 1.5)) * (open > .1));
+  T(c.fry, 540, 1330 + Math.sin(t * 3) * 4, 1, -6 + Math.sin(t * 2) * 4);
+  c.fry.querySelector('.tear').style.transform = `translateY(${(t * 60) % 40}px)`;
+  pose(c.hero, 900, 1880, 1.0, t, { armL: 160, armR: -160 + Math.sin(t * 20) * 6, shock: true, bob: 3 }); face(c.hero, 'shock');
+  const pb = pr(t, .7, .3); S(c.burst, cl(pb * 3), 0, 0, back(pb) * (1 + .03 * Math.sin(t * 30)), -6);
+  wordsIn(c.ws, t, 1.0, .1, .3);
+});
+
+// 4. THE FIX — one message to the brand
+scene(SHOT, r => {
+  const sv = art(r); g(sv, `<rect width="1080" height="1920" fill="${YEL}"/>`);
+  const ph = E('div', 'abs', r, null, { left: (W * .5 - px(360)) + 'px', top: (H * .14) + 'px', width: px(720) + 'px', height: (H * .66) + 'px', background: '#EFE7DE', borderRadius: rem(7), border: `${px(22)}px solid #1d1d1d`, overflow: 'hidden', boxShadow: 'var(--shadow)' });
+  const bar = E('div', '', ph, `<span style="width:5.4rem;height:5.4rem;border-radius:50%;background:${RED};display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:2.4rem">L</span><span style="margin-left:1.6rem">${ST.chatName}</span>`, { background: '#075E54', color: '#fff', fontFamily: 'Fredoka', fontWeight: 600, fontSize: rem(3.6), padding: '2.4rem 3rem', display: 'flex', alignItems: 'center' });
+  const m1 = E('div', 'bub me', ph, TXT.chatMe, { top: rem(16) });
+  const dots = E('div', 'bub them', ph, '• • •', { top: rem(40), fontSize: rem(5) });
+  const m2 = E('div', 'bub them', ph, TXT.chatThem, { top: rem(40) });
+  const k = capBox(r, (H * .84) + 'px', 6.4); const ws = words(k, TXT.fix);
+  return { ph, m1, dots, m2, ws };
+}, (c, t) => {
+  S(c.ph, eo(pr(t, 0, .35)), 0, px(120) * (1 - eo(pr(t, 0, .35))), 1, -3 * (1 - eo(pr(t, 0, .35))));
+  const p1 = pr(t, .35, .3); S(c.m1, cl(p1 * 3), 0, 0, back(p1));
+  S(c.dots, (t > .9 && t < 1.7) ? .5 + .5 * Math.sin(t * 14) : 0);
+  const p2 = pr(t, 1.7, .3); S(c.m2, cl(p2 * 3), 0, 0, back(p2));
+  wordsIn(c.ws, t, .3, .1, .3);
+});
+
+// 5. THE RESCUE — the truck
+scene(SHOT, r => {
+  const sv = art(r);
+  g(sv, `<rect width="1080" height="1920" fill="#FFB86B"/><circle cx="540" cy="860" r="300" fill="#FFD36B"/>
+   <g fill="#E58A4B">${[0, 1, 2, 3, 4, 5].map(i => `<rect x="${i * 190 - 20}" y="${640 + (i % 3) * 70}" width="150" height="${700 - (i % 3) * 70}" rx="10"/>`).join('')}</g>
+   <rect y="1290" width="1080" height="630" fill="#4A4060"/><g fill="#fff">${[0, 1, 2, 3, 4, 5].map(i => `<rect x="${i * 200}" y="1490" width="110" height="20" rx="10"/>`).join('')}</g>`);
+  const truck = g(sv, `<rect x="-330" y="-300" width="440" height="260" rx="24" fill="${RED}"/><path d="M110 -230 h120 l80 90 v100 h-200 Z" fill="${RED}"/><path d="M130 -215 h90 l55 70 h-145 Z" fill="#BFE6FF"/>
+     <rect x="-330" y="-60" width="640" height="40" rx="10" fill="#8E0B1F"/><circle cx="-220" cy="-10" r="56" fill="#222"/><circle cx="-220" cy="-10" r="24" fill="#bbb"/><circle cx="200" cy="-10" r="56" fill="#222"/><circle cx="200" cy="-10" r="24" fill="#bbb"/>`);
+  const logo = E('img', 'abs', r, null, { width: px(330) + 'px' }); logo.src = STUDIO.brand.logo;
+  const lines = g(sv, [0, 1, 2].map(i => `<rect x="-560" y="${-240 + i * 80}" width="${160 + i * 40}" height="16" rx="8" fill="#fff" opacity=".8"/>`).join(''));
+  const k = capBox(r, (H * .1) + 'px', 8.4); const ws = words(k, TXT.rescue);
+  return { sv, truck, logo, lines, ws };
+}, (c, t, D) => {
+  const p = eo(pr(t, .1, 1.1), 3); const x = -500 + 1040 * p + 60 * pr(t, 1.6, D); const y = 1500 + Math.abs(Math.sin(t * 16)) * -8;
+  T(c.truck, x, y, 1.2); T(c.lines, x, y, 1.2, 0, 1 - pr(t, 1.0, .4));
+  // logo sits on the truck box (board coords → screen coords for slice cover)
+  const sc = Math.max(W / 1080, H / 1920), ox = (W - 1080 * sc) / 2, oy = (H - 1920 * sc) / 2;
+  S(c.logo, 1, ox + (x - 330 * 1.2 + 55) * sc, oy + (y - 300 * 1.2 + 110) * sc, 1);
+  wordsIn(c.ws, t, .2, .1, .3, 'pop');
+});
+
+// 6. THE PRODUCTS — real photos from the website
+scene(SHOT, r => {
+  const sv = art(r); g(sv, `<rect width="1080" height="1920" fill="${RED}"/>`); const rays = g(sv, Array.from({ length: 18 }, (_, i) => `<path d="M540 960 L${540 + 1600 * Math.cos(i / 18 * Math.PI * 2)} ${960 + 1600 * Math.sin(i / 18 * Math.PI * 2)} L${540 + 1600 * Math.cos((i + .5) / 18 * Math.PI * 2)} ${960 + 1600 * Math.sin((i + .5) / 18 * Math.PI * 2)} Z" fill="#fff" opacity=".07"/>`).join(''));
+  const n = C.products.length; const cw = px(n > 1 ? 430 : 560);
+  const cards = C.products.map((p, i) => { const d = E('div', 'prod', r, `<img src="${p.img}"><b style="font-size:${rem(4.2)}">${p.name}</b>`, { width: cw + 'px', left: (W / 2 - cw / 2 + (i - (n - 1) / 2) * (cw + px(40))) + 'px', top: (H * (ORI === 'portrait' ? .33 : .22)) + 'px' }); return d; });
+  const tag = E('div', 'abs chip', r, ST.productTag, { left: '50%', transform: 'translateX(-50%)', top: (H * .72) + 'px', fontSize: rem(4.4), background: YEL, color: INK, whiteSpace: 'nowrap' });
+  const k = capBox(r, (H * .1) + 'px', 8); const ws = words(k, TXT.products); ws.forEach(w => w.classList.add('y'));
+  return { rays, cards, tag, ws };
+}, (c, t) => {
+  c.rays.setAttribute('transform', `rotate(${t * 12} 540 960)`);
+  c.cards.forEach((d, i) => { const p = pr(t, .2 + i * .3, .45); S(d, cl(p * 3), 0, 0, back(p), (i % 2 ? 5 : -5) * (1 - eo(p)) + Math.sin(t * 3 + i) * 1.5); });
+  const pt = pr(t, 1.2, .3); c.tag.style.opacity = cl(pt * 3); c.tag.style.transform = `translateX(-50%) scale(${back(pt)}) rotate(-3deg)`;
+  wordsIn(c.ws, t, .05, .1, .3, 'pop');
+});
+
+// 7. PAYOFF — the rush, sorted
+scene(SHOT, r => {
+  const sv = art(r); const lights = nightBg(sv); stall(sv, ST.stallName); const hero = person(sv, Object.assign({}, HERO, { expr: 'grin' }));
+  const cr = crowd(sv, 4, 1700);
+  const rating = E('div', 'abs', r, ST.payoffBadge, { left: '50%', top: (H * .2) + 'px', transform: 'translateX(-50%)', background: '#fff', color: INK, fontFamily: 'Fredoka', fontWeight: 700, fontSize: rem(5.6), padding: '1.4rem 3.4rem', borderRadius: '2rem', boxShadow: 'var(--shadow-s)', whiteSpace: 'nowrap' });
+  const confetti = Array.from({ length: 30 }, (_, i) => E('div', 'abs', r, null, { width: rem(1.6), height: rem(2.6), background: [RED, YEL, '#6BE3FF', '#9BE59B'][i % 4], borderRadius: '.4rem' }));
+  const k = capBox(r, (H * .1) + 'px', 10); const ws = words(k, TXT.payoff);
+  return { lights, hero, cr, rating, confetti, ws };
+}, (c, t) => {
+  pose(c.hero, 540, 1300, 1.25, t, { armL: 140 + Math.sin(t * 10) * 15, armR: -140 - Math.sin(t * 10) * 15, bob: 12 });
+  c.cr.forEach((e, i) => T(e, 150 + i * 260, 1760 - Math.abs(Math.sin(t * 8 + i)) * 30, 1.05));
+  c.lights.querySelectorAll('.halo').forEach((h, i) => h.style.opacity = .2 + .3 * (Math.sin(t * 8 + i) > 0));
+  const pr1 = pr(t, .6, .35); c.rating.style.opacity = cl(pr1 * 3); c.rating.style.transform = `translateX(-50%) scale(${back(pr1)})`;
+  c.confetti.forEach((d, i) => { const ph = (i * 37 % 100) / 100; const y = ((t * .5 + ph) % 1) * H * 1.1 - px(60); S(d, t > .2 ? 1 : 0, (i * 97 % 100) / 100 * W, y, 1, t * 300 + i * 40); });
+  wordsIn(c.ws, t, .05, .14, .3, 'pop');
+});
+
+// 8. CTA
+scene(SHOT + 2, r => {
+  const sv = art(r); g(sv, `<rect width="1080" height="1920" fill="${RED}"/><circle cx="540" cy="900" r="520" fill="#fff" opacity=".06"/>`);
+  const lg = E('div', 'abs', r, `<img src="${STUDIO.brand.logo}" style="width:100%;display:block">`, { left: (W / 2 - px(260)) + 'px', width: px(520) + 'px', top: (H * .22) + 'px' });
+  const h = E('div', 'abs head', r, L(C.cta.head), { width: W + 'px', textAlign: 'center', top: (H * .42) + 'px', fontSize: rem(8.4), color: '#fff', padding: '0 6rem' });
+  const s = E('div', 'abs body', r, L(C.cta.sub), { width: W + 'px', textAlign: 'center', top: (H * .58) + 'px', fontSize: rem(4), color: '#fff', opacity: .9, padding: '0 6rem' });
+  const u = E('div', 'abs chip', r, C.cta.url, { left: '50%', top: (H * .68) + 'px', fontSize: rem(5), background: YEL, color: INK, whiteSpace: 'nowrap' });
+  return { lg, h, s, u };
+}, (c, t) => {
+  const p = pr(t, .05, .4); S(c.lg, cl(p * 3), 0, 0, back(p, 1.4));
+  S(c.h, eo(pr(t, .35, .35)), 0, px(40) * (1 - eo(pr(t, .35, .35)))); S(c.s, eo(pr(t, .6, .35)));
+  const pu = pr(t, .9, .35); c.u.style.opacity = cl(pu * 3); c.u.style.transform = `translateX(-50%) scale(${back(pu)})`;
+}, { brand: false, endHit: SHOT });
+finalize();
+// sound design: pops on caption words, boom on the problem, ding on the reply, whoosh for the truck
+const st = i => i * SHOT * B;
+SFX.push({ t: st(2) + .7, type: 'boom' }, { t: st(2) + .1, type: 'soft' }, { t: st(3) + .35, type: 'pop' }, { t: st(3) + 1.7, type: 'ding' }, { t: st(4) + .1, type: 'whoosh' }, { t: st(5) + .2, type: 'pop' }, { t: st(5) + .5, type: 'pop' }, { t: st(6) + .6, type: 'sparkle' }, { t: st(7) + .05, type: 'pop' });
+</script></body></html>

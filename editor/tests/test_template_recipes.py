@@ -102,7 +102,8 @@ class RecipeTests(unittest.TestCase):
                         self.assertEqual(len(data['templates']), 6)
                         self.assertEqual({mode['id'] for mode in data['modes']}, {'mix', 'interview', 'soft', 'song'})
                     else:
-                        self.assertEqual({item['id'] for item in data['templates']}, set(STARTER_INPUTS))
+                        from editor.source_templates import catalog as source_catalog
+                        self.assertEqual({item['id'] for item in data['templates']}, {item['id'] for item in source_catalog()})
                         self.assertEqual(len(data['templates']), 7)
                         self.assertNotIn('modes', data)
                         self.assertTrue(all('modes' not in item for item in data['templates']))

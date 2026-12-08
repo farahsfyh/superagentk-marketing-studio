@@ -2111,7 +2111,7 @@ function renderJobs() {
 }
 function render() {
   app.classList.toggle("studio-home", screen === "home");
-  const navigation = {"brand-profiles": "brand-profile", "campaign-nav": "campaigns", "queue-nav": "content-queue", "content-settings": "settings"};
+  const navigation = {"library-nav": "content-library", "brand-profiles": "brand-profile", "campaign-nav": "campaigns", "queue-nav": "content-queue", "content-settings": "settings"};
   for (const [id, destination] of Object.entries(navigation)) {
     const active = screen === destination;
     $(id).classList.toggle("nav-active", active);
@@ -2246,6 +2246,7 @@ async function poll() {
   state = current;
   if (state.settings) {
     refreshRecentContent();
+    refreshVideoLibrary();
     refreshContentResult();
     refreshQueue();
     if (state.campaign_version) refreshCampaigns();
@@ -2273,6 +2274,7 @@ $("home").onclick = (e) => {
   go("home");
 };
 $("save").onclick = () => save();
+$("library-nav").onclick = () => go("content-library");
 $("campaign-nav").onclick = () => go("campaigns");
 $("queue-nav").onclick = () => { if (state?.settings) go("content-queue"); };
 $("content-settings").onclick = () => go("settings");
@@ -2312,9 +2314,11 @@ function loadScreenScript(src) {
         loadScreenScript("/brand-profile.js"),
         ...(state.settings ? [loadScreenScript("/content.js")] : []),
         ...(state.campaign_version ? [loadScreenScript("/campaigns.js")] : []),
+        ...(state.custom_version ? [loadScreenScript("/custom.js")] : []),
       ]);
       $("brand-profiles").hidden = false;
       $("content-settings").hidden = !state.settings;
+      $("library-nav").hidden = !state.settings;
       $("queue-nav").hidden = !state.queue_version;
       $("campaign-nav").hidden = !state.campaign_version;
     }

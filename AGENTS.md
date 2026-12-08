@@ -10,6 +10,17 @@ SuperAgentK's marketing mini app. An SME gives its business context and photos *
 - The user never edits a timeline and never writes a prompt. Prompts are hidden inside templates.
 - Reference output: https://www.aitraining2u.com/selangor — a 70-second Malay tour of eight demos, photos + short on-screen text + music, no voiceover. Made from prompt + context + pictures.
 
+## Source-first template picker
+
+- The local starter catalog is now `editor.source_templates`; its seven recipes, HTML renderer, fonts and server-only skills live under `studio_engine/`. See `docs/source-templates.md`.
+- `editor.source_content.SourceContent` runs these jobs on the existing executor. Legacy renderers below remain for saved projects and existing campaign/API contracts. Do not mix their retired starters into the new picker.
+- Run the reference and layout gates with `editor.source_qa`; keep sample media and exported artifacts private under `.editor-local/`.
+
+## Custom compositions
+
+- `editor.custom_studio` adds approval-first one-off compositions and My templates. `editor.custom_render` applies the job-only asset server, browser request allowlist and CSP. See `docs/custom-templates.md`.
+- Keep this mode additive: it may write its own job HTML/JSON, but must never modify `studio_engine/engine` or the seven built-in HTML files.
+
 ## Current stack
 
 - The local app runs on Python 3.10 and uses the standard-library HTTP server, vanilla JavaScript and CSS, Pillow, FFmpeg and FFprobe.

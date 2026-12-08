@@ -1,0 +1,110 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../engine/base.css">
+<style>
+.persp{position:absolute;perspective:1800px}
+.dev{position:absolute;inset:0;transform-style:preserve-3d;border-radius:var(--rad);box-shadow:var(--shadow);background:#fff;overflow:hidden;border:var(--stroke)}
+.dev .bar{height:4.4rem;background:#ECECEC;display:flex;align-items:center;gap:1rem;padding:0 1.8rem}
+.dev .bar i{width:1.3rem;height:1.3rem;border-radius:50%;display:block}
+.dev .bar span{margin-left:1.6rem;flex:1;height:2.4rem;border-radius:1rem;background:#fff;font:600 1.5rem Inter;color:#777;display:flex;align-items:center;padding:0 1.4rem}
+.dev .scr{position:absolute;left:0;right:0;bottom:0;overflow:hidden;background:#111}
+.dev .scr img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.lap{position:absolute;background:#CFCFD4;border-radius:0 0 3rem 3rem;box-shadow:var(--shadow-s)}
+.lens{position:absolute;border-radius:50%;overflow:hidden;border:.8rem solid #fff;box-shadow:var(--shadow);background:#111}
+.lens img{position:absolute;transform-origin:0 0}
+.lenslbl{position:absolute;white-space:nowrap}
+.kick{font-family:var(--fb);font-weight:900;letter-spacing:.14em;text-transform:uppercase;font-size:2.2rem}
+[data-style=anime] .head{-webkit-text-stroke:.5rem #111;paint-order:stroke fill;color:#fff;text-shadow:.8rem .8rem 0 #111}
+[data-style=comic] .head{color:#111}
+.plate{position:absolute;border-radius:var(--rad);padding:3rem 3.4rem}
+[data-style=anime] .plate{background:#fff;color:#111;border:.6rem solid #111;box-shadow:1.4rem 1.4rem 0 #111;transform:skewX(-4deg)}
+[data-style=corporate] .plate{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#fff}
+[data-style=flat] .plate,[data-style=clay] .plate,[data-style=comic] .plate{background:#fff;color:var(--ink);box-shadow:var(--shadow-s);border:var(--stroke-s)}
+</style></head><body>
+<script src="../../engine/base.js"></script>
+<script>
+const { CFG, W, H, ORI, B, E, S, pr, eo, ei, eio, back, rem, px, L, fit, words, wordsIn, bg, scene, finalize, cl, seq, SFX } = STUDIO;
+const C = CFG.content, P = ORI === 'portrait', LS = ORI === 'landscape';
+const SHOT = Math.max(6, Math.round(4.2 / B / 2) * 2);
+const LEN = { '15s': 2, '30s': 5, '60s': 10 }[CFG.length || '30s'];
+const ITEMS = C.items.slice(0, LEN), N = ITEMS.length;
+const DEVICE = C.device || 'browser';
+const M = px(LS ? 110 : 70);
+
+function device(parent, it, maxW, maxH) {
+  const ar = DEVICE==='phone' ? 9/16 : it.w / it.h; const barH = DEVICE === 'browser' ? px(44) : 0;
+  let w = maxW, h = w / ar + barH; if (h > maxH) { h = maxH; w = (h - barH) * ar; }
+  const box = E('div', 'persp', parent, null, { width: w + 'px', height: h + 'px' });
+  const dev = E('div', 'dev', box);
+  if(DEVICE==='phone'){dev.style.border=rem(1.6)+' solid #17191c';dev.style.borderRadius=rem(5);dev.style.background='#17191c';E('div','abs',dev,null,{zIndex:5,top:rem(.5),left:'35%',width:'30%',height:rem(1.5),borderRadius:rem(1),background:'#17191c'});}
+  if (DEVICE === 'browser') E('div', 'bar', dev, `<i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i><span>${it.url || ''}</span>`);
+  const scr = E('div', 'scr', dev, null, { top: barH + 'px' }); const img = E('img', '', scr);
+  let lap = null; if (DEVICE === 'laptop') { dev.style.border = `${px(16)}px solid #1b1b1b`; lap = E('div', 'lap', box, null, { left: (-w * .08) + 'px', width: (w * 1.16) + 'px', top: h + 'px', height: px(34) + 'px' }); }
+  return { box, dev, img, w, h, barH };
+}
+// ---------------- HOOK: rapid screens + title ----------------
+scene(SHOT, r => {
+  const g = bg(r);
+  const cards = ITEMS.slice(0, 4).map((it, i) => { const d = device(r, it, LS ? W * .34 : W * .62, LS ? H * .4 : H * .22); d.img.src = `${it.frames}/00030.jpg`; return d; });
+  const k = E('div', 'abs kick', r, L(C.hook.kicker), { width: W + 'px', textAlign: 'center', top: (H * (P ? .36 : .3)) + 'px', color: '#fff', textShadow: '0 .3rem 1rem rgba(0,0,0,.5)' });
+  const h = E('div', 'abs head', r, L(C.hook.title), { width: W + 'px', textAlign: 'center', top: (H * (P ? .4 : .36)) + 'px', fontSize: rem(LS ? 11 : 10), padding: `0 ${M}px` });
+  const ws = words(h, C.hook.title);
+  return { g, cards, k, ws };
+}, (c, t) => {
+  c.g.update(t);
+  const pos = LS ? [[.04, .06], [.62, .08], [.05, .58], [.6, .6]] : [[.06, .05], [.34, .12], [.04, .7], [.34, .76]];
+  c.cards.forEach((d, i) => { const p = pr(t, i * B * .5, .35); d.box.style.left = (pos[i][0] * W) + 'px'; d.box.style.top = (pos[i][1] * H) + 'px'; d.box.style.opacity = eo(p); d.dev.style.transform = `rotateY(${(i % 2 ? -1 : 1) * 24}deg) rotateZ(${(i % 2 ? 3 : -3)}deg) scale(${.8 + .2 * eo(p)})`; });
+  S(c.k, eo(pr(t, .1, .3))); wordsIn(c.ws, t, .2, .1, .3, 'pop');
+}, { tr: false, brand: false, musicIntro: 2 });
+
+// ---------------- ITEMS ----------------
+ITEMS.forEach((it, i) => scene(SHOT, r => {
+  const g = bg(r); const side = i % 2 === 0 ? 1 : -1;   // card on right when side = 1 (landscape)
+  const cardW = LS ? W * .5 : W - 2 * M, cardH = LS ? H * .62 : H * (P ? .34 : .44);
+  const d = device(r, it, cardW, cardH);
+  const cx = LS ? (side === 1 ? W * .67 : W * .33) : W / 2, cy = LS ? H * .5 : H * (P ? .3 : .3);
+  d.box.style.left = (cx - d.w / 2) + 'px'; d.box.style.top = (cy - d.h / 2) + 'px';
+  const tw = LS ? W * .3 : W - 2 * M; const tx = LS ? (side === 1 ? M : W - M - tw) : M; const ty = LS ? H * .26 : H * (P ? .56 : .6);
+  const plate = E('div', 'plate', r, null, { left: tx + 'px', top: ty + 'px', width: tw + 'px' });
+  const k = E('div', 'kick', plate, `${String(i + 1).padStart(2, '0')} / ${String(N).padStart(2, '0')}`, { color: STUDIO.brand.primary });
+  const h = E('div', 'head', plate, L(it.title), { fontSize: rem(LS ? 5.4 : 6.4), marginTop: rem(1) });
+  if (STUDIO.style === 'anime') { h.style.webkitTextStroke = '0'; h.style.textShadow = 'none'; h.style.color = '#111'; }
+  const by = E('div', 'body', plate, `by <b>${it.by}</b>`, { fontSize: rem(2.8), marginTop: rem(1.2), opacity: .8 });
+  const ln = E('div', 'body', plate, L(it.line), { fontSize: rem(LS ? 3 : 3.4), marginTop: rem(1.4) });
+  const st = E('div', 'abs chip', r, L(it.stat), { fontSize: rem(3.2), whiteSpace: 'nowrap', background: STUDIO.brand.secondary, color: STUDIO.brand.ink });
+  let lens = null;
+  if (it.focus && C.callouts !== 'minimal') {
+    const [fx, fy, fw, fh] = it.focus.box; const D = px(LS ? 300 : 280); const scale = D / Math.max(fw, fh);
+    lens = E('div', 'lens', r, null, { width: D + 'px', height: D + 'px' }); const li = E('img', '', lens);
+    li.style.width = (it.w * scale) + 'px'; li.style.height = (it.h * scale) + 'px'; li.style.left = (-(fx + fw / 2) * scale + D / 2) + 'px'; li.style.top = (-(fy + fh / 2) * scale + D / 2) + 'px';
+    lens.lbl = E('div', 'abs chip lenslbl', r, L(it.focus.label), { fontSize: rem(2.6), background: '#111', color: '#fff' }); lens.img = li; lens.D = D;
+  }
+  return { g, d, side, plate, k, h, by, ln, st, lens, it };
+}, (c, t, D) => {
+  c.g.update(t);
+  const pe = eio(t / D), side = c.side;
+  const ry = (LS ? -side : (i % 2 ? 1 : -1)) * (24 - 16 * pe), rx = 6 - 4 * pe, sc = .9 + .1 * eo(t / D, 2);
+  c.d.dev.style.transform = `rotateY(${ry}deg) rotateX(${rx}deg) scale(${sc}) translateY(${Math.sin(t * 2) * px(6)}px)`;
+  if (c.d.box.querySelector('.lap')) c.d.box.querySelector('.lap').style.transform = c.d.dev.style.transform;
+  seq(c.d.img, c.it.frames, t, 30, c.it.n);
+  const pp = pr(t, .05, .4); c.plate.style.opacity = eo(pp); c.plate.style.translate = `${-side * px(60) * (1 - eo(pp)) * (LS ? 1 : 0)}px ${(LS ? 0 : px(40)) * (1 - eo(pp))}px`;
+  S(c.by, eo(pr(t, .35, .3))); S(c.ln, eo(pr(t, .5, .35)));
+  const bx = c.d.box.getBoundingClientRect();
+  const ps = pr(t, 2 * B, .35); const sx = side === 1 || !LS ? bx.right - c.st.offsetWidth + px(20) : bx.left - px(20); S(c.st, cl(ps * 3), sx, bx.top - px(36), back(ps) * (1 + .05 * Math.exp(-((t % B) / .08))), 4 * side);
+  if (c.lens) {
+    const pl = pr(t, 4 * B, .4); const lx = LS ? (side === 1 ? bx.right - c.lens.D * .55 : bx.left - c.lens.D * .45) : bx.right - c.lens.D * .9, ly = bx.bottom - c.lens.D * (LS ? .7 : .4);
+    const lxc = Math.min(W - c.lens.D - px(30), Math.max(px(30), lx)), lyc = Math.min(H - c.lens.D - px(90), ly);
+    S(c.lens, cl(pl * 3), lxc, lyc, back(pl)); seq(c.lens.img, c.it.frames, t, 30, c.it.n);
+    const lw = c.lens.lbl.offsetWidth; S(c.lens.lbl, eo(pr(t, 4 * B + .25, .3)), Math.min(W - lw - px(30), Math.max(px(30), lxc + c.lens.D * .5 - lw / 2)), lyc + c.lens.D + px(10));
+  }
+}));
+
+// ---------------- CTA ----------------
+scene(SHOT, r => {
+  const g = bg(r);
+  const h = E('div', 'abs head', r, L(C.cta.head), { width: W + 'px', textAlign: 'center', top: (H * (P ? .3 : .2)) + 'px', fontSize: rem(LS ? 9 : 8.4), padding: `0 ${M}px` });
+  const s = E('div', 'abs plate body', r, L(C.cta.sub), { left: '50%', top: (H * (P ? .48 : .5)) + 'px', fontSize: rem(3.4), textAlign: 'center', width: (LS ? W * .5 : W - 2 * M) + 'px', marginLeft: (-(LS ? W * .5 : W - 2 * M) / 2) + 'px' });
+  const lg = E('div', 'abs', r, `<img src="${C.cta.logo || STUDIO.brand.logo}" style="width:100%;display:block">`, { left: (W / 2 - px(210)) + 'px', width: px(420) + 'px', top: (H * (P ? .64 : .72)) + 'px', background: '#fff', borderRadius: rem(2.4), padding: rem(2.2) + ' ' + rem(3.4), boxShadow: 'var(--shadow-s)', border: 'var(--stroke-s)' });
+  return { g, h, s, lg, ws: words(h, C.cta.head) };
+}, (c, t) => { c.g.update(t); wordsIn(c.ws, t, .05, .1, .3, 'pop'); S(c.s, eo(pr(t, .5, .35))); const p = pr(t, .8, .4); S(c.lg, cl(p * 3), 0, 0, back(p, 1.3)); }, { brand: false, endHit: SHOT - 2 });
+finalize();
+for (let i = 0; i < N; i++) { const t0 = (1 + i) * SHOT * B; SFX.push({ t: t0 + 2 * B, type: 'pop' }); if (ITEMS[i].focus && C.callouts !== 'minimal') SFX.push({ t: t0 + 4 * B, type: 'pop', g: .7 }); }
+</script></body></html>

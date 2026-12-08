@@ -70,6 +70,41 @@ class CampaignTest(unittest.TestCase):
         path.write_bytes(b'test video placeholder')
         job.update(status='ready_for_review', result={'video_key': key})
 
+    def source_plan(self):
+        return self.demo.campaigns.request({'id':uuid4().hex,'engine':'source-v1','workspace_id':self.workspace,'platforms':['IG','FB'],'permission':True,'brief':'Explain our onboarding','start':'2027-03-01','end':'2027-03-07','rate':2,'templates':['document-to-explainer','quiz-drop'],'inputs':{'document-to-explainer':{'source_text':'Open the portal; Upload your files'},'quiz-drop':{'source_text':'Our team runs 24 workshops'}}})
+
+    def test_new_campaign_uses_sources_without_retired_questionnaires(self):
+        plan=self.source_plan()
+        self.assertEqual([row['template'] for row in plan['items']],['document-to-explainer','quiz-drop'])
+        self.assertTrue(all(row['engine']=='source-v1' and row['source_text'] for row in plan['items']))
+        self.assertFalse(self.demo.state['content_items'])
+
+    def test_source_campaign_dispatch_preserves_row_and_approval(self):
+        plan=self.source_plan()
+        self.accept(plan,[plan['items'][0]['id']])
+        with patch.object(self.demo.pool,'submit'):
+            self.demo.campaigns.dispatch(self.demo.state['campaigns'][plan['id']])
+        item=self.demo.state['content_items'][plan['items'][0]['id']]
+        self.assertEqual(item['engine'],'source-v1')
+        self.assertEqual(item['campaign']['deliveries'],plan['items'][0]['deliveries'])
+        self.assertEqual(item['status'],'draft')
+        self.assertEqual(item['source_text'],'Open the portal; Upload your files')
+
+    def test_weekly_source_media_rotates_without_repeating(self):
+        self.demo.campaigns.rule(self.rule(engine='source-v1',templates=['recap-story-arc'],inputs={'recap-story-arc':{'asset_keys':self.photos}},rate=3))
+        plan=self.demo.campaigns.weekly(self.workspace)
+        keys=[key for row in plan['items'] for key in row['asset_keys']]
+        self.assertEqual(len(keys),len(set(keys)))
+        self.assertEqual(set(keys),set(self.photos))
+
+    def test_weekly_source_rule_validates_before_enabling(self):
+        with self.assertRaisesRegex(PlanError,'Add a topic'):
+            self.demo.campaigns.rule(self.rule(engine='source-v1',templates=['quiz-drop'],inputs={}))
+        self.assertNotIn(self.workspace,self.demo.state['campaign_rules'])
+        saved=self.demo.campaigns.rule(self.rule(engine='source-v1',templates=['quiz-drop'],inputs={'quiz-drop':{'source_text':'We run 24 workshops'}}))
+        self.assertEqual(saved['engine'],'source-v1')
+        self.assertEqual(self.demo.campaigns.weekly(self.workspace)['items'][0]['template'],'quiz-drop')
+
     def test_two_weeks_dates_and_removal(self):
         plan = self.plan()
         self.assertEqual([row['date'] for row in plan['items']],

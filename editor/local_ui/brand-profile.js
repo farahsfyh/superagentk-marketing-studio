@@ -94,6 +94,7 @@ function brandProfileScreen() {
   fields.append(selector);
 
   const overview = section("Business details");
+  overview.append(el("p","These defaults apply across the seven templates: your business facts, logo, colours, tone, language and call to action. Changes apply to new videos; saved videos and revisions keep their original profile snapshot.","muted"));
   const meter = el("progress");
   const hint = el("small");
   meter.setAttribute("aria-label", "Brand profile completeness");
@@ -181,7 +182,8 @@ function brandProfileScreen() {
   const logo = select(look, "Logo", logoOptions(), profile.logo_asset_key, value => { profile.logo_asset_key = value; });
   const fontOptions = [...catalog.fonts.map(font => [font.id, font.name]),
     ...state.assets.filter(asset => asset.kind === "font").map(asset => [asset.key, asset.name])];
-  select(look, "Font", [["", "Use template font"], ...fontOptions], profile.font_id, value => { profile.font_id = value; });
+  look.append(el("p","Template styles control the fonts and animation. Your logo and brand colours are applied automatically.","muted"));
+  if(state.settings?.advanced_editor)select(look, "Advanced editor font", [["", "Use template font"], ...fontOptions], profile.font_id, value => { profile.font_id = value; });
   profile.colours ||= {};
   for (const key of ["background", "text", "accent"]) {
     const colour = input(look, key[0].toUpperCase() + key.slice(1) + " colour", profile.colours, key, 7, "#10263d");
@@ -269,10 +271,8 @@ function brandProfileScreen() {
     const checks = [
       [profile.business_name?.trim(), "Add your business name."],
       [profile.one_line_description?.trim(), "Add a short description of what your business does."],
-      [profile.contact.whatsapp?.trim(), "Add your WhatsApp number so posts can include it."],
       [profile.languages.length, "Choose the default language for posts."],
       [profile.default_cta?.trim(), "Add a call to action for your posts."],
-      [profile.photo_library.length, "Add photos for future posts."],
     ];
     meter.max = checks.length;
     meter.value = checks.filter(([value]) => value).length;

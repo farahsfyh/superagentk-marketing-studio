@@ -110,3 +110,17 @@ def validate_source(target, key, start, end):
     if source:
         require(isinstance(source,dict) and source.get('key') == key and source.get('in') == start and source.get('out') == end,
                 'The source or speech range changed. Transcribe again, or switch to a manual transcript.')
+
+
+def word_transcript(path,language):
+ from . import transcription
+ from faster_whisper import WhisperModel
+ with transcription._model_lock:
+  if transcription._model is None:transcription._model=WhisperModel(os.getenv('EDITOR_WHISPER_MODEL','small'),device='cpu',compute_type='int8',cpu_threads=4)
+ segments,_=transcription._model.transcribe(str(path),language=language if language!='bilingual' else None,word_timestamps=True,vad_filter=True,condition_on_previous_text=False)
+ words=[]
+ for segment in segments:
+  for word in segment.words or []:
+   if word.word.strip():words.append({'w':word.word.strip(),'t':round(word.start,3),'end':round(word.end,3)})
+ require(words,'No clear speech was detected. Choose the matching language or another clip.')
+ return words

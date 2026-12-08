@@ -75,8 +75,9 @@ class TimelineTests(unittest.TestCase):
             try:
                 with urllib.request.urlopen(base+'/api/catalog') as response:
                     starters = {t['id']: t for t in json.load(response)['templates']}
-                self.assertTrue(starters['event-recap']['preview']['video'].endswith('/class-recap.mp4'))
-                self.assertNotIn('preview', starters['showcase-tour'])
+                self.assertNotIn('event-recap', starters)
+                self.assertIn('recap-story-arc', starters)
+                self.assertTrue(demo.store.path(demo.state['template_previews']['class-recap']['video_key']).is_file())
                 with urllib.request.urlopen(base+'/api/catalog/advanced') as response:
                     catalog=json.load(response)
                 self.assertTrue(all('preview' in t for t in catalog['templates']))
@@ -97,7 +98,8 @@ class TimelineTests(unittest.TestCase):
                 with patch('editor.local.probe', return_value={'duration': 30}):
                     reopened.install_template_previews(additional)
                 starters = {t['id']: t for t in reopened.template_catalog()}
-                self.assertTrue(starters['event-recap']['preview']['video'].endswith('/event-recap.mp4'))
+                self.assertNotIn('event-recap', starters)
+                self.assertTrue(reopened.state['template_previews']['event-recap']['video_key'].endswith('/event-recap.mp4'))
                 self.assertTrue(all('preview' in t for t in reopened.template_catalog(advanced=True)))
             reopened.pool.shutdown()
 

@@ -5,12 +5,17 @@ then generate a video and social captions. Review it, request a change, or appro
 it for a scheduled publishing workflow. The old manual editor and editable
 Malay, English and Mandarin transcription remain available under Advanced edit.
 
+The seven source-first templates and their setup are described in [the source template guide](docs/source-templates.md). Existing videos retain their original brand snapshots and open without migration of their media.
+
+A separate **Start from scratch** card adds prompt approval and reusable custom layouts; see [custom templates](docs/custom-templates.md).
+
 ## Run the local app
 
 Use Python 3.10+ with FFmpeg and FFprobe installed:
 
 ```powershell
 python -m pip install -r editor/requirements.txt
+python -m playwright install chromium
 python -m editor.local
 ```
 

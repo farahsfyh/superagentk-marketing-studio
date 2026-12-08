@@ -1,0 +1,76 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../engine/base.css">
+<style>
+.blob{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--fh);font-weight:var(--fhw);box-shadow:var(--shadow)}
+.ccard{position:absolute;background:var(--card);border-radius:var(--rad);box-shadow:var(--shadow);color:var(--ink);padding:4rem 4.4rem;border:var(--stroke)}
+.tag{display:inline-flex;align-items:center;gap:1rem;border-radius:99rem;padding:1rem 2.2rem;font-family:var(--fb);font-weight:700;background:color-mix(in srgb,var(--c1) 14%,#fff);color:var(--ink);box-shadow:var(--shadow-s);margin:0 1.2rem 1.2rem 0}
+.step{position:absolute;display:flex;align-items:center;gap:2.4rem;background:var(--card);border-radius:var(--rad);box-shadow:var(--shadow-s);padding:2rem 3rem 2rem 2rem;color:var(--ink);border:var(--stroke-s)}
+.step .n{flex:0 0 auto;width:8rem;height:8rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--fh);font-weight:var(--fhw);font-size:4.4rem;color:#fff;background:radial-gradient(circle at 35% 30%,#fff6,var(--c1) 50%,color-mix(in srgb,var(--c1) 70%,#000));box-shadow:var(--shadow-s)}
+.step .tick{margin-left:auto;font-size:5rem}
+.kick{font-family:var(--fb);font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:2.4rem;color:var(--c1)}
+.sub2{font-family:var(--fb);font-weight:600}
+</style></head><body>
+<script src="../../engine/base.js"></script>
+<script>
+const { CFG, W, H, ORI, B, E, S, pr, eo, ei, eio, back, elastic, rem, px, L, words, wordsIn, bg, scene, finalize, cl, SFX } = STUDIO;
+const C = CFG.content, P = ORI !== 'landscape', LS = ORI === 'landscape';
+const M = px(LS ? 120 : 76);
+const SHOT = Math.max(4, Math.round(3.8 / B));
+const LEN = { '15s': 2, '30s': 4, '60s': 8 }[CFG.length || '30s'];
+const STEPS = CFG.production ? C.steps : C.steps.slice(0, LEN);
+const grad = `radial-gradient(circle at 35% 30%, #fff8, var(--c2) 45%, color-mix(in srgb, var(--c2) 70%, #000))`;
+// ---------------- HOOK ----------------
+scene(SHOT, r => {
+  const g = bg(r);
+  const k = E('div', 'abs kick', r, L(C.kicker), { left: M + 'px', top: (H * .14) + 'px', width: (W - 2 * M) + 'px' });
+  const h = E('div', 'abs head', r, L(C.title), { left: M + 'px', top: (H * .2) + 'px', width: (W - 2 * M) + 'px', fontSize: rem(LS ? 8 : 8.8) });
+  const blobs = STEPS.map((s, i) => E('div', 'blob', r, s.emoji, { width: px(170) + 'px', height: px(170) + 'px', fontSize: rem(8), background: i % 2 ? grad : `radial-gradient(circle at 35% 30%, #fff8, var(--c1) 45%, color-mix(in srgb, var(--c1) 70%, #000))`, left: (M + i * ((W - 2 * M - px(170)) / Math.max(1, STEPS.length - 1))) + 'px', top: (H * (LS ? .68 : .7)) + 'px' }));
+  return { g, k, h, blobs };
+}, (c, t) => {
+  c.g.update(t); S(c.k, eo(pr(t, .1, .5))); S(c.h, eo(pr(t, .3, .6)), 0, px(40) * (1 - eo(pr(t, .3, .6))));
+  c.blobs.forEach((b, i) => { const p = pr(t, .9 + i * .25, .6); S(b, cl(p * 2), 0, Math.sin(t * 2 + i) * px(10), elastic(p)); });
+}, { tr: false, musicIntro: 0 });
+
+// ---------------- STEPS ----------------
+STEPS.forEach((s, i) => scene(SHOT, r => {
+  const g = bg(r);
+  const nb = E('div', 'blob', r, String(i + 1), { width: px(LS ? 260 : 280) + 'px', height: px(LS ? 260 : 280) + 'px', fontSize: rem(16), color: '#fff', background: `radial-gradient(circle at 35% 30%, #fff8, var(--c1) 45%, color-mix(in srgb, var(--c1) 70%, #000))`, left: M + 'px', top: (H * (LS ? .16 : .1)) + 'px' });
+  const em = E('div', 'blob', r, s.img ? `<img src="${s.img}" style="width:86%;border-radius:2rem">` : s.emoji, { width: px(LS ? 420 : 400) + 'px', height: px(LS ? 420 : 400) + 'px', fontSize: rem(20), background: s.img ? '#fff' : grad, borderRadius: s.img ? 'var(--rad)' : '50%', right: M + 'px', top: (H * (LS ? .2 : .08)) + 'px' });
+  if (s.img) { em.style.width = px(LS ? 620 : 560) + 'px'; em.style.height = 'auto'; em.style.padding = rem(2); em.style.top = (H * (LS ? .2 : .15)) + 'px'; }
+  const card = E('div', 'ccard', r, null, { left: M + 'px', width: (LS ? W * .5 : W - 2 * M) + 'px', top: (H * (LS ? .48 : (s.img ? .56 : .44))) + 'px' });
+  const h = E('div', 'head', card, L(s.title), { fontSize: rem(LS ? 6.4 : 7.6) });
+  const ln = E('div', 'body', card, L(s.line), { fontSize: rem(4.2), marginTop: rem(2), opacity: .85 });
+  const tg = E('div', '', card, (s.tags || []).map(x => `<span class="tag" style="font-size:${rem(3.6)}">${L(x)}</span>`).join(''), { marginTop: rem(2.6) });
+  return { g, nb, em, card, h, ln, tags: [...tg.querySelectorAll('.tag')] };
+}, (c, t) => {
+  c.g.update(t);
+  const p0 = pr(t, .05, .6); S(c.nb, cl(p0 * 2), 0, 0, elastic(p0));
+  const p1 = pr(t, .35, .7); S(c.em, cl(p1 * 2), 0, Math.sin(t * 2.2) * px(12), elastic(p1), Math.sin(t * 1.6) * 3);
+  const p2 = pr(t, .5, .6); S(c.card, eo(p2), 0, px(60) * (1 - eo(p2)));
+  S(c.ln, eo(pr(t, .9, .5))); c.tags.forEach((x, j) => { const p = pr(t, 1.3 + j * .2, .5); S(x, cl(p * 2), 0, 0, elastic(p)); });
+}));
+
+// ---------------- RECAP: checklist ----------------
+const CHECKLISTS = CFG.production ? Array.from({length:Math.ceil(STEPS.length/6)},(_,i)=>STEPS.slice(i*6,i*6+6)) : [STEPS];
+CHECKLISTS.forEach((checklist, groupIndex) => scene(SHOT, r => {
+  const g = bg(r);
+  const h = E('div', 'abs head', r, L(C.recap.title), { left: M + 'px', top: (H * .13) + 'px', width: (W - 2 * M) + 'px', fontSize: rem(LS ? 6 : 6.8) });
+  const gap = LS ? px(130) : px(Math.min(170, (H * .62) / checklist.length));
+  const rows = checklist.map((s, i) => E('div', 'step', r, `<div class="n">${groupIndex*6+i + 1}</div><div class="head" style="font-size:${rem(LS ? 4 : 4.4)}">${L(s.title)}</div><div class="tick">✅</div>`, { left: M + 'px', width: (W - 2 * M) + 'px', top: (H * (LS ? .32 : .34) + i * gap) + 'px' }));
+  return { g, h, rows };
+}, (c, t) => {
+  c.g.update(t); S(c.h, eo(pr(t, .05, .5)));
+  c.rows.forEach((d, i) => { const p = pr(t, .3 + i * .3, .5); S(d, eo(p), -px(80) * (1 - eo(p))); const tk = d.querySelector('.tick'); const pt = pr(t, .7 + i * .3, .4); tk.style.opacity = cl(pt * 3); tk.style.transform = `scale(${elastic(pt)})`; });
+}));
+
+// ---------------- CTA ----------------
+scene(SHOT, r => {
+  const g = bg(r);
+  const h = E('div', 'abs head', r, L(C.cta.head), { width: W + 'px', textAlign: 'center', top: (H * .22) + 'px', fontSize: rem(LS ? 8 : 8.4), padding: `0 ${M}px` });
+  const lg = E('div', 'abs', r, `<img src="${STUDIO.brand.logo}" style="width:100%;display:block">`, { left: (W / 2 - px(250)) + 'px', width: px(500) + 'px', top: (H * .5) + 'px', background: '#fff', borderRadius: 'var(--rad)', padding: rem(2.6) + ' ' + rem(3.8), boxShadow: 'var(--shadow)' });
+  const u = E('div', 'abs chip', r, C.cta.url, { left: '50%', top: (H * .66) + 'px', fontSize: rem(4.6), whiteSpace: 'nowrap' });
+  return { g, h, lg, u };
+}, (c, t) => { c.g.update(t); S(c.h, eo(pr(t, .05, .6)), 0, px(40) * (1 - eo(pr(t, .05, .6)))); const p = pr(t, .5, .6); S(c.lg, cl(p * 2), 0, 0, elastic(p)); const pu = pr(t, .9, .5); c.u.style.opacity = cl(pu * 2); c.u.style.transform = `translateX(-50%) scale(${elastic(pu)})`; }, { brand: false, endHit: SHOT - 1 });
+finalize();
+STEPS.forEach((s, i) => SFX.push({ t: (1 + i) * SHOT * B + .05, type: 'pop', g: .7 }, { t: (1 + i) * SHOT * B + .4, type: 'sparkle', g: .5 }));
+STEPS.forEach((s, i) => SFX.push({ t: (1 + STEPS.length) * SHOT * B + .7 + i * .3, type: 'tick', g: .8 }));
+</script></body></html>
